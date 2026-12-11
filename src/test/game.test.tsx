@@ -1,0 +1,81 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createAgent } from '@ui-sdk/react/agent'
+import { Suspense, type ReactNode } from 'react'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { Game } from '../components/Game'
+import type { PublicPuzzle } from '../game/rules'
+
+const names = ['Steve Carell', 'Bradley Cooper', 'Benedict Cumberbatch', 'Michael Keaton', 'Eddie Redmayne']
+const puzzle: Omit<PublicPuzzle, 'date'> = {
+  number: 1, show: 'oscars', category: 'Best Actor', type: 'actor', medium: 'film', nth: 87, year: 2015,
+  rows: names.map(() => ({ clues: ['First nod in this category'], hints: ['genre', 'letters'] })),
+}
+
+vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: ReactNode }) => <a href="/archive">{children}</a> }))
+vi.mock('../server/api', () => ({
+  getPuzzle: ({ data }: { data: { date: string } }) => Promise.resolve({ ...puzzle, date: data.date }),
+  getArchive: vi.fn(),
+  searchNames: ({ data }: { data: { query: string } }) =>
+    Promise.resolve([...names, 'Jake Gyllenhaal'].filter((n) => n.toLowerCase().includes(data.query.toLowerCase())).map((n) => ({ value: n, label: n }))),
+  submitGuess: ({ data }: { data: { id: string } }) => {
+    const row = names.indexOf(data.id)
+    return Promise.resolve(row < 0 ? { hit: false, id: data.id, name: data.id, note: 'Never up for this one.' } : { hit: true, row, id: data.id, name: data.id, work: 'A film' })
+  },
+  revealHint: () => Promise.resolve('E.R.'),
+  openEnvelope: () => Promise.resolve(names.map((name) => ({ id: name, name, work: 'A film', winner: name === 'Eddie Redmayne' }))),
+}))
+
+const agent = createAgent()
+let night = 1
+
+beforeEach(async () => {
+  localStorage.clear()
+  const date = `2026-12-${String(night++).padStart(2, '0')}`
+  await act(async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Suspense fallback="Loading">
+          <Game date={date} today={date} />
+        </Suspense>
+      </QueryClientProvider>,
+    )
+  })
+  await screen.findByRole('heading', { name: 'Best Actor' })
+})
+
+const guess = async (name: string) => {
+  await userEvent.type(screen.getByRole('combobox', { name: 'Guess an actor' }), name)
+  await userEvent.click(await screen.findByRole('option', { name, hidden: true }))
+  await userEvent.click(screen.getByRole('button', { name: 'Guess' }))
+  await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent?.includes(name) || s.textContent?.includes('everyone'))).toBe(true))
+}
+
+test('every control has a name', () => {
+  const entries = agent.snapshot().filter((e) => !e.offPage && !['more', 'closed'].includes(e.component))
+  expect(entries.length).toBeGreaterThan(5)
+  for (const e of entries) expect(e.label, `${e.component} ${e.ref} has no name`).toBeTruthy()
+})
+
+test('a whole night, from first guess to the envelope', async () => {
+  await guess('Jake Gyllenhaal')
+  expect(screen.getByRole('status').textContent).toContain('Never up for this one.')
+  for (const name of names) await guess(name)
+  await userEvent.click(screen.getByRole('button', { name: /Pick to win.*Eddie Redmayne/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Open the envelope' }))
+  expect(await screen.findByRole('heading', { name: /980 out of 1,000/ })).toBe(document.activeElement)
+  expect(screen.queryByRole('combobox')).toBeNull()
+})
+
+test('giving up asks first, and staying changes nothing', async () => {
+  await guess('Bradley Cooper')
+  await userEvent.click(screen.getByRole('button', { name: 'Give up' }))
+  await userEvent.click(within(await screen.findByRole('alertdialog', { hidden: true })).getByRole('button', { name: 'Stay', hidden: true }))
+  expect(screen.getByRole('combobox')).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: 'Give up' }))
+  await userEvent.click(within(await screen.findByRole('alertdialog', { hidden: true })).getByRole('button', { name: 'Leave now', hidden: true }))
+  await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull())
+  await userEvent.click(screen.getByRole('button', { name: 'Open with no pick' }))
+  expect(await screen.findByRole('heading', { name: /120 out of 1,000/ })).toBeTruthy()
+})
