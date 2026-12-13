@@ -1,4 +1,5 @@
-import jost from '@fontsource-variable/jost/files/jost-latin-wght-normal.woff2?url'
+import display from '@fontsource-variable/newsreader/files/newsreader-latin-standard-normal.woff2?url'
+import body from '@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url'
 import type { QueryClient } from '@tanstack/react-query'
 import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
 import { Problem } from '../components/Problem'
@@ -12,7 +13,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-      { name: 'theme-color', content: '#3c0a19' },
+      { name: 'theme-color', content: '#f8f6ef' },
       { title: 'Snubbed, the daily nominee game' },
       { name: 'description', content: description },
       { name: 'apple-mobile-web-app-title', content: 'Snubbed' },
@@ -20,7 +21,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: 'og:description', content: description },
     ],
     links: [
-      { rel: 'preload', href: jost, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+      { rel: 'preload', href: display, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+      { rel: 'preload', href: body, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
       { rel: 'apple-touch-icon', href: '/icon-180.png' },

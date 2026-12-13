@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
@@ -15,9 +15,8 @@ import { Button } from '@ui-sdk/react/button'
 import {
   MAX_MISSES,
   MISS_BONUS,
-  ceremony,
-  dayName,
   WINNER_BONUS,
+  dayName,
   foundCount,
   hintLabel,
   localDate,
@@ -32,12 +31,12 @@ import {
 import { applyGuess, applyHint, finish, leaveEarly, sessionFor, togglePick } from '../game/session'
 import { puzzleOptions } from '../queries'
 import { openEnvelope, revealHint, submitGuess } from '../server/api'
-import { Envelope, Lamps } from './art'
+import { Icon, PrizeEnvelope, Star } from './art'
 import { GuessForm } from './GuessForm'
 import { NomineeRow } from './NomineeRow'
-import { ShowLogo, Trophy } from './Show'
+import { Ticket } from './Ticket'
 
-const REVEAL = 2100
+const REVEAL = 1450
 
 export function Game({ date, today }: { date: string; today: string }) {
   const { data: puzzle } = useSuspenseQuery(puzzleOptions(date))
@@ -51,9 +50,10 @@ export function Game({ date, today }: { date: string; today: string }) {
   useEffect(() => () => clearTimeout(reveal.current), [])
   const session: Session = revealing ? { ...saved, phase: 'picking', answers: null } : saved
 
-  // Letting go waits a moment: the page grows back when typing ends, which would move a button mid-tap.
+  // Keep mobile controls still until a tap outside the keyboard has finished.
   const [typing, setTypingNow] = useState(false)
   const release = useRef(0)
+  useEffect(() => () => clearTimeout(release.current), [])
   const setTyping = (next: boolean) => {
     clearTimeout(release.current)
     if (next) setTypingNow(true)
@@ -79,24 +79,15 @@ export function Game({ date, today }: { date: string; today: string }) {
   })
   const [latest] = [guess, hint, envelope].sort((a, b) => b.submittedAt - a.submittedAt)
 
-  const { total } = scoreParts(session, puzzle)
+  const { phase } = session
+  const count = foundCount(session)
 
   return (
-      <main className="stage stage-game" data-phase={session.phase} data-typing={(typing && session.phase === 'playing') || undefined} data-past={date !== today || undefined} style={{ '--rows': rows } as CSSProperties}>
-        <section className="announce">
-          <header className="billing">
-            <Trophy show={puzzle.show} />
-            <div className="billing-text">
-              <p className="billing-show">
-                <ShowLogo show={puzzle.show} /> <span className="billing-year">{puzzle.year}</span>
-              </p>
-              <h1 data-long={puzzle.category.length > 20 || undefined}>{puzzle.category}</h1>
-              <p className="announce-sub">{ceremony(puzzle)}</p>
-              {date !== today && <p className="announce-sub announce-date">From {dayName(date)}</p>}
-            </div>
-          </header>
-
-          {session.phase === 'playing' && (
+    <main className="game" data-phase={phase} data-typing={(typing && phase === 'playing') || undefined} data-rows={rows}>
+      <Ticket puzzle={puzzle} />
+      <div className="play">
+        <div className="entry">
+          {phase === 'playing' && (
             <>
               <GuessForm
                 puzzle={puzzle}
@@ -108,37 +99,28 @@ export function Game({ date, today }: { date: string; today: string }) {
               <LastGuess session={session} rows={rows} fresh={guess.isSuccess} />
             </>
           )}
-          {session.phase === 'picking' && (
-            <Picking session={session} rows={rows} revealing={revealing} />
-          )}
-          {session.phase === 'done' && <Verdict session={session} puzzle={puzzle} isToday={date === today} />}
+          {phase === 'picking' && <Picking session={session} rows={rows} revealing={revealing} />}
           {latest.isError && (
-            <p className="problem" role="alert">
-              That didn’t go through. Check your connection and try again.
+            <p className="problem" role="alert">That didn’t go through. Check your connection and try again.</p>
+          )}
+          <p className="sr-only" role="status">
+            {hint.isSuccess && `Nominee ${hint.variables.row + 1}. ${hintLabel(hint.variables.key as HintKey, puzzle.type, puzzle.medium)}: ${hint.data}`}
+            {revealing && `The winner is ${saved.answers?.find((a) => a.winner)?.name}`}
+          </p>
+        </div>
+
+        <section className="ballot" aria-label="Nominees">
+          <div className="roll-call">
+            <h2>Nominees</h2>
+            <p>
+              {date !== today && <time dateTime={date}>{dayName(date)} · </time>}
+              {count} of {rows} found
             </p>
-          )}
-
-          {session.phase !== 'done' && (
-            <div className="tally">
-              <Lamps left={missesLeft(session)} total={MAX_MISSES} />
-              <p className="score">
-                <b>{total}</b> {total === 1 ? 'point' : 'points'}
-              </p>
-            </div>
-          )}
-        </section>
-
-        <p className="sr-only" role="status">
-          {hint.isSuccess && `Nominee ${hint.variables.row + 1}. ${hintLabel(hint.variables.key as HintKey, puzzle.type, puzzle.medium)}: ${hint.data}`}
-          {revealing && `The winner is ${saved.answers?.find((a) => a.winner)?.name}`}
-        </p>
-
-        <section className="house" aria-label="Nominees">
-          <TopSpot session={saved} opened={revealing || envelope.isSuccess} revealing={revealing} pending={envelope.isPending} onOpen={() => envelope.mutate()} />
+          </div>
           <ol className="rows">
             {puzzle.rows.map((row, i) => (
               <NomineeRow
-                key={i}
+                key={`${date}-nominee-${i}`}
                 index={i}
                 row={row}
                 puzzle={puzzle}
@@ -151,13 +133,39 @@ export function Game({ date, today }: { date: string; today: string }) {
           </ol>
         </section>
 
+        <aside className="summary" aria-label="Score and winner">
+          {phase !== 'done' && <Score total={scoreParts(session, puzzle).total} left={missesLeft(session)} />}
+          <TopSpot session={saved} revealing={revealing} pending={envelope.isPending} onOpen={() => envelope.mutate()} />
+          {phase === 'done' && <Verdict session={session} puzzle={puzzle} isToday={date === today} />}
+        </aside>
+
         {session.guesses.length > 0 && (
           <div className="extras">
             <Misses session={session} />
-            {session.phase === 'playing' && <LeaveEarly onLeave={() => store.setState(leaveEarly)} />}
+            {phase === 'playing' && <LeaveEarly onLeave={() => store.setState(leaveEarly)} />}
           </div>
         )}
-      </main>
+      </div>
+    </main>
+  )
+}
+
+function Score({ total, left }: { total: number; left: number }) {
+  return (
+    <div className="scoreboard">
+      <div className="score">
+        <h2>Score</h2>
+        <p><b>{total}</b> <span>/ 1,000</span></p>
+      </div>
+      <div className="chances">
+        <p><b>{left}</b> {left === 1 ? 'miss' : 'misses'} left</p>
+        <div className="stars" aria-hidden="true">
+          {Array.from({ length: MAX_MISSES }, (_, i) => (
+            <span key={i} data-out={i >= left || undefined}><Star /></span>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -194,13 +202,11 @@ function Misses({ session }: { session: Session }) {
 
 function TopSpot({
   session,
-  opened,
   revealing,
   pending,
   onOpen,
 }: {
   session: Session
-  opened: boolean
   revealing: boolean
   pending: boolean
   onOpen: () => void
@@ -210,36 +216,28 @@ function TopSpot({
   const picked = pick === null ? null : found[pick]
   const any = foundCount(session) > 0
   return (
-    <div
-      className="top-spot"
-      data-open={phase === 'done' || undefined}
-      data-called={(phase === 'done' && pickedWinner(session)) || undefined}
-      data-opened={opened || undefined}
-      data-revealing={revealing || undefined}
-    >
-      <Envelope open={phase === 'done'} />
-      <div>
-        {phase === 'done' && won ? (
+    <div className="top-spot" data-revealing={revealing || undefined}>
+      <PrizeEnvelope open={phase === 'done'} />
+      <div className="winner-copy">
+        {won ? (
           <>
-            <p>{pickedWinner(session) ? 'You called it. The winner is' : picked ? `Not ${picked.name}. The winner is` : 'The winner is'}</p>
-            <Name>{won.name}</Name>
+            <p>{pickedWinner(session) ? 'You called it! The winner is' : picked ? `You picked ${picked.name}. The winner is` : 'The winner is'}</p>
+            <h2>{won.name}</h2>
           </>
         ) : picked ? (
           <>
             <p>Your pick to win</p>
-            <Name>{picked.name}</Name>
+            <h2>{picked.name}</h2>
           </>
         ) : (
           <>
-            <Name>And the winner is…</Name>
-            <p>
-              {phase === 'picking' && !any ? 'Open it to see who won.' : `Call it right for ${WINNER_BONUS} points.`}
-            </p>
+            <h2>Pick the winner</h2>
+            <p>{phase === 'picking' && !any ? 'Open the envelope to see who won.' : <><span>Choose from the nominees you find. </span>Get it right for <b>{WINNER_BONUS} bonus points.</b></>}</p>
           </>
         )}
       </div>
       {phase === 'picking' && (
-        <Button className="btn btn-open" onClick={onOpen} disabled={pending} focusableWhenDisabled>
+        <Button className="btn btn-main btn-open" onClick={onOpen} disabled={pending} focusableWhenDisabled data-agent-confirm="Reveals the winner and ends this game">
           {any && !picked ? 'Open with no pick' : 'Open the envelope'}
         </Button>
       )}
@@ -247,18 +245,11 @@ function TopSpot({
   )
 }
 
-/** Long names shrink to stay on one line where they can. */
-const Name = ({ children }: { children: string }) => (
-  <p className="top-spot-name" style={{ '--len': children.length } as CSSProperties}>
-    {children}
-  </p>
-)
-
 function Picking({ session, rows, revealing }: { session: Session; rows: number; revealing: boolean }) {
   const found = foundCount(session)
   const spare = missesLeft(session)
   const why =
-    found === rows ? `That’s everyone, with ${spare} ${spare === 1 ? 'miss' : 'misses'} to spare: +${spare * MISS_BONUS} points.` : spare === 0 ? 'Lights out.' : 'You’re leaving early.'
+    found === rows ? `That’s everyone, with ${spare} ${spare === 1 ? 'miss' : 'misses'} to spare. +${spare * MISS_BONUS} points.` : spare === 0 ? 'No misses left.' : 'You’re leaving early.'
   const picked = session.pick === null ? null : session.found[session.pick]
   const message = useRef<HTMLParagraphElement>(null)
   useEffect(() => message.current?.focus({ preventScroll: true }), [])
@@ -267,7 +258,7 @@ function Picking({ session, rows, revealing }: { session: Session; rows: number;
       <p role="status" ref={message} tabIndex={-1}>
         <b>{why}</b>{' '}
         {picked
-          ? 'Open it when you’re ready.'
+          ? 'Open the envelope when you’re ready.'
           : found
             ? 'Now pick who won.'
             : 'You didn’t find anyone, so let’s see who was up.'}
@@ -316,10 +307,11 @@ function Verdict({ session, puzzle, isToday }: { session: Session; puzzle: Publi
       </dl>
       <div className="verdict-actions">
         <Button className="btn btn-main" onClick={share}>
+          <Icon name={copied === 'done' ? 'check' : 'copy'} />
           {copied === 'done' ? 'Copied' : onPhone() ? 'Share result' : 'Copy result'}
         </Button>
         <Link className="btn" to="/archive">
-          Play another night
+          Play another game
         </Link>
       </div>
       {copied === 'failed' && <p role="alert">Your browser blocked sharing.</p>}
@@ -335,16 +327,16 @@ function LeaveEarly({ onLeave }: { onLeave: () => void }) {
         if (!open && details.returnValue === 'confirm') onLeave()
       }}
     >
-      <AlertDialogTrigger className="btn btn-quiet">Give up</AlertDialogTrigger>
+      <AlertDialogTrigger className="btn-quiet">Give up</AlertDialogTrigger>
       <AlertDialogBackdrop />
       <AlertDialogContent className="dialog">
         <AlertDialogTitle>Leave the ceremony early?</AlertDialogTitle>
         <AlertDialogDescription>
-          You keep your points and still get to pick a winner, but you can’t guess again today.
+          You keep your points and can still pick a winner. You won’t be able to guess again for this category.
         </AlertDialogDescription>
         <div className="dialog-actions">
           <AlertDialogClose className="btn">Stay</AlertDialogClose>
-          <AlertDialogClose className="btn btn-main" value="confirm" data-agent-confirm="Ends today’s guessing for good">
+          <AlertDialogClose className="btn btn-main" value="confirm" data-agent-confirm="Ends guessing for this game">
             Leave now
           </AlertDialogClose>
         </div>

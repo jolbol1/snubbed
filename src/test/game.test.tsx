@@ -56,6 +56,35 @@ test('every control has a name', () => {
   const entries = agent.snapshot().filter((e) => !e.offPage && !['more', 'closed'].includes(e.component))
   expect(entries.length).toBeGreaterThan(5)
   for (const e of entries) expect(e.label, `${e.component} ${e.ref} has no name`).toBeTruthy()
+  expect(entries.map((e) => e.label)).toEqual(expect.arrayContaining([
+    'Guess a nominated actor', 'Guess', ...names.map((_, i) => `Hint for nominee ${i + 1}`),
+  ]))
+})
+
+test('an empty guess prompts for a name without spending a star', async () => {
+  await userEvent.click(screen.getByRole('button', { name: 'Guess' }))
+  expect(await screen.findByText('Type two letters or more.')).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('combobox'))
+  expect(screen.getByText('0 of 5 found')).toBeTruthy()
+  expect(screen.getByText(/misses left/).textContent).toBe('10 misses left')
+})
+
+test('the ticket, progress and score follow the current puzzle', async () => {
+  expect(screen.getByText('2015 Oscars')).toBeTruthy()
+  expect(screen.getByText('#001')).toBeTruthy()
+  const score = screen.getByRole('complementary', { name: 'Score and winner' })
+  await guess('Jake Gyllenhaal')
+  expect(within(score).getByText(/misses left/).textContent).toBe('9 misses left')
+  expect(screen.getByText('0 of 5 found')).toBeTruthy()
+  await guess(names[0])
+  expect(screen.getByText('1 of 5 found')).toBeTruthy()
+  expect(within(score).getByText('120')).toBeTruthy()
+  const button = screen.getByRole('button', { name: /Pick to win.*Steve Carell/ })
+  button.focus()
+  await userEvent.keyboard(' ')
+  expect(within(score).getByRole('heading', { name: names[0] })).toBeTruthy()
+  await userEvent.keyboard(' ')
+  expect(within(score).getByRole('heading', { name: 'Pick the winner' })).toBeTruthy()
 })
 
 test('a whole night, from first guess to the envelope', async () => {

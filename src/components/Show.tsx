@@ -1,9 +1,6 @@
-import { SHOWS, type Show } from '../game/rules'
-import emmysLogo from '../assets/emmys-logo.png'
+import type { Show } from '../game/rules'
 import emmysTrophy from '../assets/emmy.webp'
-import globesLogo from '../assets/globes-logo.svg'
 import globesTrophy from '../assets/globe.webp'
-import oscarsLogo from '../assets/oscars-logo.svg'
 import oscarsTrophy from '../assets/oscar.webp'
 
 const TROPHIES: Record<Show, { src: string; width: number }> = {
@@ -12,20 +9,9 @@ const TROPHIES: Record<Show, { src: string; width: number }> = {
   emmys: { src: emmysTrophy, width: 404 },
 }
 
-const LOGOS: Record<Show, { src: string; ratio: number }> = {
-  oscars: { src: oscarsLogo, ratio: 570 / 116 },
-  globes: { src: globesLogo, ratio: 1352 / 579 },
-  emmys: { src: emmysLogo, ratio: 497 / 201 },
-}
-
 export function Trophy({ show }: { show: Show }) {
   const { src, width } = TROPHIES[show]
   return <img className="trophy" src={src} width={width} height={720} alt="" />
-}
-
-export function ShowLogo({ show }: { show: Show }) {
-  const { src, ratio } = LOGOS[show]
-  return <span className="show-logo" data-show={show} role="img" aria-label={SHOWS[show].name} style={{ maskImage: `url("${src}")`, aspectRatio: ratio }} />
 }
 
 const CREDITS = [
@@ -42,7 +28,7 @@ const CREDITS = [
 export function Credits() {
   return (
     <p className="credits">
-      Trophy photos, cut out from the originals:{' '}
+      Trophy photos include the{' '}
       {CREDITS.map((c, i) => (
         <span key={c.name}>
           {i > 0 && ', '}

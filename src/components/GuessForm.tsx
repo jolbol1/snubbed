@@ -14,6 +14,7 @@ import {
 import type { PublicPuzzle } from '../game/rules'
 import { fold, matchScore } from '../game/search'
 import { searchOptions } from '../queries'
+import { Icon } from './art'
 
 export function askFor(p: Pick<PublicPuzzle, 'type' | 'medium' | 'category'>) {
   if (p.type === 'song') return 'a nominated song'
@@ -47,13 +48,16 @@ export function GuessForm({
   const names = matches.filter((n) => !guessed.includes(n.value))
   for (const n of names) labels.set(n.value, n.label)
   const label = `Guess ${askFor(puzzle)}`
+  const placeholder = puzzle.type === 'work'
+    ? puzzle.medium === 'tv' ? 'Enter a show title…' : 'Enter a film title…'
+    : puzzle.type === 'song' ? 'Enter a song title…' : 'Name a nominee…'
 
   const submit = () => {
     if (pending) return
     // A name typed out in full counts without choosing it from the list.
     const named = matches.filter((n) => fold(n.label) === fold(query))
     const id = picked ?? (named.length ? named : matches).filter((n, _, all) => all.length === 1 && !guessed.includes(n.value))[0]?.value
-    if (!id) {
+    if (query.trim().length < 2 || !id) {
       if (search.isError) search.refetch()
       input.current?.focus()
       setOpen(true)
@@ -97,8 +101,11 @@ export function GuessForm({
         }}
         itemToLabel={(id) => labels.get(id) ?? id}
       >
-        <ComboboxLabel className="guess-label">{label}</ComboboxLabel>
-        <ComboboxInput ref={input} className="guess-input" placeholder="Name a nominee" autoComplete="off" autoCorrect="off" autoCapitalize="off" enterKeyHint="go" maxLength={80} spellCheck={false} />
+        <ComboboxLabel className="sr-only">{label}</ComboboxLabel>
+        <div className="search">
+          <Icon name="search" />
+          <ComboboxInput ref={input} className="guess-input" placeholder={placeholder} autoComplete="off" autoCorrect="off" autoCapitalize="off" enterKeyHint="go" maxLength={80} spellCheck={false} />
+        </div>
         <ComboboxContent className="guess-list">
           <ComboboxEmpty>
             {query.trim().length < 2
@@ -121,8 +128,8 @@ export function GuessForm({
         </ComboboxContent>
       </Combobox>
       {/* Keeping focus in the input keeps a phone's keyboard up between guesses. */}
-      <Button type="submit" className="btn btn-main" disabled={query.trim().length < 2 || pending} focusableWhenDisabled onMouseDown={(event) => event.preventDefault()}>
-        Guess
+      <Button type="submit" className="btn btn-main" disabled={pending} focusableWhenDisabled onMouseDown={(event) => event.preventDefault()}>
+        Guess <Icon name="arrow" />
       </Button>
     </form>
   )

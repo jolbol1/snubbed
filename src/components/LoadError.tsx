@@ -11,7 +11,7 @@ export function LoadError({ reset }: ErrorComponentProps) {
     router.invalidate()
   }
   return (
-    <main className="stage stage-page">
+    <main className="message">
       <h1>Technical difficulties</h1>
       <p>That didn’t load. Check your connection and try again.</p>
       <p>

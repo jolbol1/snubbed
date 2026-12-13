@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useHydrated } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import {
@@ -14,39 +14,19 @@ import { MAX_MISSES, MISS_BONUS, NOMINEE_POT, WINNER_BONUS, addDays, localDate }
 import { resultsStore, summarise } from '../game/session'
 import { goToToday } from '../game/today'
 import { Credits } from './Show'
-
-/** Holds the curtains until the game and its font are in, so nothing is seen moving into place. */
-function useCurtainUp() {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    let frame = 0
-    const check = () => {
-      if (document.querySelector('.stage-waiting')) frame = requestAnimationFrame(check)
-      // Past this point the stylesheet has opened them itself, and raising them again would replay it.
-      else document.fonts?.ready.then(() => performance.now() < 2300 && setReady(true))
-    }
-    frame = requestAnimationFrame(check)
-    return () => cancelAnimationFrame(frame)
-  }, [])
-  return ready
-}
+import { Icon, Mark } from './art'
 
 export function Theatre({ children }: { children: ReactNode }) {
-  const hydrated = useHydrated()
-  const ready = useCurtainUp()
   return (
-    <div className="theatre" data-hydrated={hydrated || undefined} data-ready={ready || undefined}>
-      <div className="backdrop" aria-hidden="true" />
-      <div className="curtain curtain-left" aria-hidden="true" />
-      <div className="curtain curtain-right" aria-hidden="true" />
-      <header className="valance">
-        <Link to="/" className="logo" onClick={goToToday}>
-          Snubbed
+    <div className="shell">
+      <header className="masthead">
+        <Link to="/" className="brand" onClick={goToToday}>
+          <Mark />Snubbed
         </Link>
-        <nav>
-          <Link to="/archive">Archive</Link>
-          <HowTo />
+        <nav aria-label="Game">
+          <Link to="/archive"><Icon name="archive" />Archive</Link>
           <Stats />
+          <HowTo />
         </nav>
       </header>
       {children}
@@ -57,22 +37,25 @@ export function Theatre({ children }: { children: ReactNode }) {
 function HowTo() {
   return (
     <Dialog>
-      <DialogTrigger className="nav-btn">Rules</DialogTrigger>
+      <DialogTrigger className="nav-link help"><Icon name="help" /><span>How to play</span></DialogTrigger>
       <DialogBackdrop />
       <DialogContent className="dialog">
-        <DialogTitle>House rules</DialogTitle>
-        <DialogDescription>One category a night, from the Oscars, Golden Globes or Emmys. Name everyone who was up for it.</DialogDescription>
-        <ul className="rules">
+        <DialogTitle>How to play</DialogTitle>
+        <DialogDescription>Each day brings a new category from the Oscars, Golden Globes or Emmys.</DialogDescription>
+        <ol className="rules">
           <li>
-            <b>Finding nominees is worth {NOMINEE_POT}.</b> Hints cost some of that nominee’s points.
+            <b>Find the nominees</b>
+            Type two or more letters, choose a match and press Guess. The nominees share {NOMINEE_POT} points. Hints reduce their value.
           </li>
           <li>
-            <b>Calling the winner is worth {WINNER_BONUS}.</b> Pick one of the nominees you’ve found before the envelope opens.
+            <b>Keep your stars</b>
+            You have {MAX_MISSES} misses. Find everyone and each star left earns you {MISS_BONUS} extra points.
           </li>
           <li>
-            <b>You get {MAX_MISSES} misses.</b> Find everyone and each one left over is worth {MISS_BONUS}.
+            <b>Pick the winner</b>
+            Choose from the nominees you found. You can change your pick until you open the envelope. A correct pick earns {WINNER_BONUS} points.
           </li>
-        </ul>
+        </ol>
         <Credits />
         <DialogClose className="btn btn-main">Got it</DialogClose>
       </DialogContent>
@@ -82,14 +65,13 @@ function HowTo() {
 
 function Stats() {
   const hydrated = useHydrated()
-  if (!hydrated) return <span className="nav-btn">Stats</span>
   return (
     <Dialog>
-      <DialogTrigger className="nav-btn">Stats</DialogTrigger>
+      <DialogTrigger className="nav-link"><Icon name="stats" />Stats</DialogTrigger>
       <DialogBackdrop />
       <DialogContent className="dialog">
-        <DialogTitle>Your career so far</DialogTitle>
-        <StatsBody />
+        <DialogTitle>Your stats</DialogTitle>
+        {hydrated && <StatsBody />}
         <DialogClose className="btn btn-main">Close</DialogClose>
       </DialogContent>
     </Dialog>
@@ -99,8 +81,9 @@ function Stats() {
 function StatsBody() {
   const all = useStore(resultsStore(), (s) => s)
   const s = summarise(all, localDate(), (d) => addDays(d, -1))
-  if (!s.played) return <p>Nothing yet. Finish a night and it’ll show up here.</p>
   return (
+    <>
+      {!s.played && <p>Finish your first game to start tracking your scores.</p>}
       <dl className="stats">
         {[
           ['Played', s.played],
@@ -116,13 +99,10 @@ function StatsBody() {
           </div>
         ))}
       </dl>
+    </>
   )
 }
 
 export function Waiting() {
-  return (
-    <main className="stage stage-waiting">
-      <p role="status">The curtain’s about to go up.</p>
-    </main>
-  )
+  return <main className="message"><p role="status">Loading Snubbed…</p></main>
 }

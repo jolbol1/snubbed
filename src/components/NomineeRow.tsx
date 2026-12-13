@@ -1,7 +1,7 @@
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { hintCost, hintLabel, hintLine, rowPoints, type HintKey, type PublicPuzzle, type Session } from '../game/rules'
-import { Envelope, Star } from './art'
+import { Envelope, Icon, Star } from './art'
 
 /** "S____ o_ D____" read aloud as "S, 5 letters, …" rather than a run of underscores. */
 const spoken = (letters: string) =>
@@ -70,9 +70,7 @@ export function NomineeRow({
             )}
             {line && <p className="row-line">{line}</p>}
             <p className="row-clues">
-              {row.clues.map((clue) => (
-                <span key={clue}>{clue}</span>
-              ))}
+              {row.clues.map((clue) => <span key={clue}>{clue}</span>)}
             </p>
           </>
         )}
@@ -85,6 +83,7 @@ export function NomineeRow({
       {!shown && session.phase === 'playing' && left.length > 0 && (
         <Popover presentation="auto">
           <PopoverTrigger className="row-btn">
+            <Icon name="bulb" />
             <span>
               Hint <span className="sr-only">for {name}</span>
             </span>
@@ -92,7 +91,7 @@ export function NomineeRow({
           <PopoverContent className="hints" side="bottom" align="end">
             <PopoverTitle>
               <span className="sr-only">Nominee {index + 1}: </span>
-              Worth {points} {points === 1 ? 'point' : 'points'}
+              Hints <span>· {points} pts left</span>
             </PopoverTitle>
             <p className="hints-for">
               {row.clues.map((clue) => (

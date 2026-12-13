@@ -3,7 +3,7 @@ import { goToToday } from '../game/today'
 
 export function Problem({ title, text }: { title: string; text: string }) {
   return (
-    <main className="stage stage-page">
+    <main className="message">
       <h1>{title}</h1>
       <p>{text}</p>
       <p>

@@ -4,8 +4,10 @@ import { ClientOnly, Link, createFileRoute } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { Trophy } from '../components/Show'
 import { Waiting } from '../components/Theatre'
+import { Icon } from '../components/art'
 import { LAUNCH, SHOWS, addDays, dayName, localDate } from '../game/rules'
 import { resultsStore } from '../game/session'
+import { goToToday } from '../game/today'
 import { archiveOptions } from '../queries'
 
 export const Route = createFileRoute('/archive')({
@@ -23,9 +25,12 @@ function Archive() {
   const { data } = useSuspenseQuery(archiveOptions(today))
   const results = useStore(resultsStore(), (s) => s)
   return (
-    <main className="stage stage-page">
-      <h1>Every night so far</h1>
-      <ul className="archive">
+    <main className="archive">
+      <header>
+        <h1>Archive</h1>
+        <Link to="/" onClick={goToToday}>Today’s game <Icon name="arrow" /></Link>
+      </header>
+      <ol>
         {data.map((night) => {
           const date = addDays(LAUNCH, night.number - 1)
           const result = results[date]
@@ -33,21 +38,20 @@ function Archive() {
             <li key={night.number}>
               <Link to="/play/$date" params={{ date }}>
                 <span className="archive-date">
-                  {date === today ? 'Tonight' : dayName(date)}
+                  <b>#{String(night.number).padStart(3, '0')}</b>
+                  <time dateTime={date}>{date === today ? 'Today' : dayName(date)}</time>
                 </span>
                 <Trophy show={night.show} />
                 <span className="archive-name">
-                  <b>
-                    {night.year} {SHOWS[night.show].name}
-                  </b>
-                  {night.category}
+                  <span>{night.year} {SHOWS[night.show].name}</span>
+                  <b>{night.category}</b>
                 </span>
-                <b className="archive-score">{result ? result.score : 'Play'}</b>
+                <b className="archive-score">{result ? `${result.score} pts` : 'Play'} <Icon name="arrow" /></b>
               </Link>
             </li>
           )
         })}
-      </ul>
+      </ol>
     </main>
   )
 }
