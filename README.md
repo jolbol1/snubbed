@@ -1,12 +1,24 @@
 # Snubbed
 
-A daily awards game. You get a category from the Oscars, Golden Globes or Emmys, like Best Actor 2013. Name everyone who was nominated, then pick who won.
+**[Play at snubbed.onbetterstack.com](https://snubbed.onbetterstack.com/)** · [Game archive](https://snubbed.onbetterstack.com/archive) · [Better Stack deployment and analytics](deploy/README.md)
 
-[Play Snubbed](https://snubbed.onbetterstack.com) · [Better Stack deployment and analytics](deploy/README.md)
+Each day, name the nominees in one category from the Oscars, Golden Globes or Emmys, then pick the winner.
 
-- Finding every nominee is worth 600 points. Hints cost some of that nominee's points.
-- Picking the winner is worth 200.
-- You get 10 misses. Find everyone and each unused miss is worth 20.
+[![Play Snubbed. The 2013 Oscars Best Actor game on desktop shows five nominee clues, a scorecard and a sealed envelope.](docs/screenshots/desktop.png)](https://snubbed.onbetterstack.com/)
+
+## How to play
+
+- Name all the nominees for up to **600 points**. A hint reduces the points you can earn for that nominee.
+- Pick the winner for **200 points**.
+- You get 10 misses. Find everyone and earn **20 points** for each unused miss.
+
+### On mobile
+
+<p align="center">
+  <a href="docs/screenshots/mobile.png"><img src="docs/screenshots/mobile.png" width="32%" alt="Golden Globes Best Drama Series game with clues for five nominees"></a>
+  <a href="docs/screenshots/hints.png"><img src="docs/screenshots/hints.png" width="32%" alt="Emmys hint menu showing the points each hint costs"></a>
+  <a href="docs/screenshots/archive.png"><img src="docs/screenshots/archive.png" width="32%" alt="Game archive with past categories and a Play link for each day"></a>
+</p>
 
 ## Run it
 
