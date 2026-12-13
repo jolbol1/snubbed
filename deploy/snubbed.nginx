@@ -3,6 +3,19 @@ map $uri $snubbed_robots {
     ~^/_serverFn/ "noindex";
 }
 
+proxy_cache_path /var/cache/snubbed levels=1:2 keys_zone=snubbed:4m max_size=128m inactive=7d;
+map $uri $snubbed_route {
+    default other;
+    ~^/_serverFn/ rpc;
+    ~^/og/ card;
+    ~^/assets/ asset;
+    ~^/play/ game;
+    / home;
+    /healthz health;
+}
+map $status $snubbed_error { default 0; ~^[45] 1; }
+log_format snubbed_safe '$time_iso8601 $snubbed_route $status $request_time';
+
 # Better Stack's managed hostname terminates TLS and forwards the original protocol.
 server {
     listen 80 default_server;
@@ -19,14 +32,16 @@ server {
     if ($http_x_forwarded_proto != "https") { return 308 https://snubbed.onbetterstack.com$request_uri; }
 
     root /opt/snubbed/current/dist/client;
-    access_log off;
+    access_log /var/log/nginx/snubbed-failures.log snubbed_safe if=$snubbed_error;
+    # Standard upstream errors may contain queries. Use the redacted status log above.
     error_log /var/log/nginx/snubbed-error.log crit;
     server_tokens off;
     client_max_body_size 16k;
     gzip on;
-    gzip_types text/css application/javascript text/javascript application/json image/svg+xml;
+    gzip_types text/css application/javascript text/javascript application/json application/xml image/svg+xml;
 
     location /assets/ {
+        root /opt/snubbed/static;
         try_files $uri =404;
         add_header Cache-Control "public, max-age=31536000, immutable";
     }
@@ -39,6 +54,13 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header Cookie "";
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_cache snubbed;
+        proxy_cache_key "$host$uri";
+        proxy_cache_lock on;
+        proxy_cache_valid 200 5m;
+        proxy_cache_use_stale updating error timeout;
         add_header X-Content-Type-Options nosniff always;
     }
     location / {

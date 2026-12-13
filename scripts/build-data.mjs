@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { editHints } from './ballots.mjs'
+import { publishFiles } from './atomic.mjs'
 import { schedule, tieBreak } from './schedule.mjs'
 import * as cheerio from 'cheerio'
 import { page, qids, sparql, text } from './wiki.mjs'
@@ -501,16 +503,20 @@ const puzzles = valid.map(([, list]) => {
 // Play order. Rebuilding keeps the order already published and appends new puzzles.
 const file = OUT + 'schedule.json'
 const previous = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []
+editHints(puzzles)
 const release = schedule(puzzles, locked, previous)
 for (const p of puzzles) {
   if (p.nominees.some((n) => !n.hints.length || !n.clues.length || !poolOf(p).has(n.id))) throw new Error(`Unplayable ballot: ${p.id}`)
 }
 const dump = (m) => [...m].map(([id, name]) => ({ id, name })).sort((a, b) => (a.name < b.name ? -1 : 1))
-fs.writeFileSync(OUT + 'puzzles.json', JSON.stringify(puzzles))
-fs.writeFileSync(OUT + 'pools.json', JSON.stringify({ people: dump(people), works: dump(works).map((w) => ({ ...w, on: [...mediums.get(w.id)].sort() })), songs: dump(songs) }))
-
-if (release.length !== locked.length) fs.writeFileSync(lockFile, '[\n' + release.map((row) => '  ' + JSON.stringify(row)).join(',\n') + '\n]\n')
-fs.writeFileSync(file, JSON.stringify(release.map(([id]) => id)))
+const pools = { people: dump(people), works: dump(works).map((w) => ({ ...w, on: [...mediums.get(w.id)].sort() })), songs: dump(songs) }
+const outputs = [
+  [OUT + 'pools.json', JSON.stringify(pools)],
+  [OUT + 'puzzles.json', JSON.stringify(puzzles)],
+  [file, JSON.stringify(release.map(([id]) => id))],
+]
+if (release.length !== locked.length) outputs.push([lockFile, '[\n' + release.map((row) => '  ' + JSON.stringify(row)).join(',\n') + '\n]\n'])
+publishFiles(outputs)
 
 const tally = {}
 for (const p of puzzles) tally[`${p.show} ${p.category}`] = (tally[`${p.show} ${p.category}`] ?? 0) + 1

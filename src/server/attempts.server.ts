@@ -1,10 +1,16 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { channel } from 'node:diagnostics_channel'
+import { setTimeout as delay } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
-import { applyGuess, applyHint, leaveEarly, newSession, scoreParts, type Session, type Turn } from '../game/rules'
+import { applyGuess, applyHint, hasStarted, leaveEarly, newSession, scoreParts, type Session, type Turn } from '../game/rules'
 import { answersFor, checkGuess, hintValue, publicPuzzle } from './puzzles.server'
 import { analytics, visitor } from './analytics.server'
+import type { TurnInput } from './validation'
+
+const diagnostic = channel('snubbed.operation')
+class RecoveryNeeded extends Error {}
 
 export function advance(state: Session, turn: Turn): Session {
   const { date } = state
@@ -18,7 +24,7 @@ export function advance(state: Session, turn: Turn): Session {
   }
   if (state.phase !== 'playing') return state
   if (turn.kind === 'leave') {
-    if (!state.guesses.length) throw new Error('Start the game first')
+    if (!hasStarted(state)) throw new Error('Start the game first')
     return leaveEarly(state)
   }
   if (turn.kind === 'guess') return applyGuess(state, checkGuess(date, turn.id), puzzle.rows.length)
@@ -28,12 +34,15 @@ export function advance(state: Session, turn: Turn): Session {
 export function openAttempts(path: string) {
   mkdirSync(dirname(path), { recursive: true })
   const db = new DatabaseSync(path)
-  db.exec(`PRAGMA busy_timeout = 5000;
+  db.exec(`PRAGMA busy_timeout = 0;
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, state TEXT NOT NULL)`)
+  if (!db.prepare('PRAGMA table_info(attempts)').all().some(column => column.name === 'touched')) {
+    db.exec('ALTER TABLE attempts ADD COLUMN touched INTEGER')
+  }
   const record = analytics(db)
   const read = db.prepare('SELECT state FROM attempts WHERE id = ?')
-  const save = db.prepare('INSERT INTO attempts (id, state) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state')
+  const save = db.prepare('INSERT INTO attempts (id, state, touched) VALUES (?, ?, unixepoch()) ON CONFLICT(id) DO UPDATE SET state = excluded.state, touched = excluded.touched')
 
   function transaction<T>(work: () => T): T {
     db.exec('BEGIN IMMEDIATE')
@@ -42,27 +51,74 @@ export function openAttempts(path: string) {
       db.exec('COMMIT')
       return result
     } catch (error) {
-      db.exec('ROLLBACK')
+      if (db.isTransaction) db.exec('ROLLBACK')
       throw error
     }
   }
 
-  function play(date: string, token: string, turn: Turn, browser?: string) {
+  function recover(date: string, prior: Session, version: number, replay?: Turn[]) {
+    if (!replay || replay.length !== version) throw new RecoveryNeeded()
+    let rebuilt = newSession(date)
+    try {
+      for (const action of replay) {
+        if (action.kind === 'open') throw new RecoveryNeeded()
+        const next = advance(rebuilt, action)
+        if (next === rebuilt) throw new RecoveryNeeded()
+        rebuilt = next
+      }
+    } catch {
+      throw new RecoveryNeeded()
+    }
+    // A restored prefix may include paid hints and misses. Never discard either.
+    if (prior.phase === 'done' || (prior.phase === 'picking' && rebuilt.phase !== 'picking')
+      || prior.guesses.some((g, i) => g.id !== rebuilt.guesses[i]?.id)
+      || Object.keys(prior.hints).some(key => !(key in rebuilt.hints))) throw new RecoveryNeeded()
+    return { ...rebuilt, version }
+  }
+
+  function play(date: string, token: string, turn: Turn, browser?: string | null, version = 0, replay?: Turn[]) {
     const id = createHash('sha256').update(date + ':' + token).digest('hex')
     // Serialize the read, score and write even when two server processes share the same database.
     return transaction(() => {
       const row = read.get(id)
-      const state: Session = row ? JSON.parse(String(row.state)) : newSession(date)
+      const prior: Session = row ? JSON.parse(String(row.state)) : newSession(date)
+      const state = prior.phase !== 'done' && version > (prior.version ?? 0)
+        ? recover(date, prior, version, replay)
+        : prior
       const next = advance(state, turn)
-      if (state !== next) {
-        next.version = (state.version ?? 0) + 1
+      if (prior !== next) {
+        if (state !== next) next.version = (state.version ?? 0) + 1
         save.run(id, JSON.stringify(next))
-        if (browser) record(browser, { turn, state: next })
+        if (browser !== undefined && state !== next) {
+          db.exec('SAVEPOINT count_turn')
+          try {
+            record(browser, { turn, state: next })
+          } catch (error) {
+            if (!db.isTransaction) throw error
+            db.exec('ROLLBACK TO count_turn')
+            diagnostic.publish({ name: 'analytics.write', failed: true })
+          }
+          db.exec('RELEASE count_turn')
+        }
       }
       return next
     })
   }
-  return { play, visit: (browser: string) => transaction(() => record(browser)), close: () => db.close() }
+  function submit(input: TurnInput, browser?: string | null) {
+    try {
+      return play(input.date, input.token, input.turn, browser, input.version, input.replay)
+    } catch (error) {
+      if (error instanceof RecoveryNeeded) return { recovery: true } as const
+      throw error
+    }
+  }
+  function check() {
+    return transaction(() => {
+      read.get('health')
+      db.prepare('SELECT 1 FROM counters LIMIT 1').get()
+    })
+  }
+  return { play, submit, check, visit: (browser: string) => transaction(() => record(browser)), close: () => db.close() }
 }
 
 let attempts: ReturnType<typeof openAttempts> | undefined
@@ -71,11 +127,38 @@ function database() {
   return attempts
 }
 
-export function visit() {
-  const browser = visitor()
-  if (browser) database().visit(browser)
+// Never let SQLite's synchronous busy handler park the Node event loop.
+export async function writeWithRetry<T>(write: () => T): Promise<T> {
+  const start = performance.now()
+  let busy = 0
+  try {
+    for (;;) {
+      try {
+        return write()
+      } catch (error) {
+        const code = (error as { errcode?: number }).errcode ?? 0
+        if ((code & 255) !== 5 || busy >= 6) throw error
+        await delay(5 * 2 ** busy++ + Math.random() * 5)
+      }
+    }
+  } finally {
+    diagnostic.publish({ name: 'sqlite.write', ms: performance.now() - start, busy })
+  }
 }
 
-export function playTurn(date: string, token: string, turn: Turn) {
-  return database().play(date, token, turn, visitor())
+export function checkDatabase() {
+  return writeWithRetry(() => database().check())
+}
+
+export async function visit() {
+  diagnostic.publish({ name: 'visit' })
+  const browser = visitor(true)
+  if (browser) await writeWithRetry(() => database().visit(browser))
+  return browser === null
+}
+
+export function playTurn(input: TurnInput) {
+  const browser = visitor()
+  diagnostic.publish({ name: 'turn.' + input.turn.kind })
+  return writeWithRetry(() => database().submit(input, browser))
 }

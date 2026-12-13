@@ -1,11 +1,11 @@
 import { Button } from '@ui-sdk/react/button'
-import { useSuspenseInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, useHydrated } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { Trophy } from '../components/Show'
 import { pageHead } from '../seo'
 import { Icon } from '../components/art'
-import { LAUNCH, SHOWS, addDays, dayName } from '../game/rules'
+import { LAUNCH, SHOWS, addDays, dayName, localDate } from '../game/rules'
 import { resultsStore } from '../game/session'
 import { goToToday, useCalendarDay } from '../game/today'
 import { archiveOptions } from '../queries'
@@ -13,7 +13,7 @@ import { archiveOptions } from '../queries'
 export const Route = createFileRoute('/archive')({
   head: () => pageHead('archive'),
   loader: async ({ context }) => {
-    const day = new Date().toISOString().slice(0, 10)
+    const day = typeof window === 'undefined' ? new Date().toISOString().slice(0, 10) : localDate()
     await context.queryClient.ensureInfiniteQueryData(archiveOptions(day))
     return day
   },
@@ -25,7 +25,10 @@ function Archive() {
   const local = useCalendarDay()
   const initial = Route.useLoaderData()
   const today = hydrated ? local : initial
-  const { data, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } = useSuspenseInfiniteQuery(archiveOptions(today))
+  const { queryClient } = Route.useRouteContext()
+  const { data, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError, isError, refetch } = useInfiniteQuery(archiveOptions(today))
+  const fallback = queryClient.getQueryData(archiveOptions(initial).queryKey)
+  const nights = (data ?? fallback)?.pages.flat() ?? []
   const results = useStore(resultsStore(), (s) => s)
   return (
     <main className="archive">
@@ -34,8 +37,9 @@ function Archive() {
         <Link to="/" onClick={goToToday}>Today’s game <Icon name="arrow" /></Link>
       </header>
       <ol>
-        {data.pages.flat().map((night) => {
+        {nights.map((night) => {
           const date = addDays(LAUNCH, night.number - 1)
+          if (date > today) return null
           const result = hydrated && results[date]
           return (
             <li key={night.number}>
@@ -55,6 +59,7 @@ function Archive() {
           )
         })}
       </ol>
+      {isError && !data && <Button className="btn" onClick={() => refetch()}>Retry updating the archive</Button>}
       {hasNextPage && (
         <Button className="btn" disabled={isFetchingNextPage} onClick={() => fetchNextPage()}>
           {isFetchingNextPage ? 'Loading…' : isFetchNextPageError ? 'Try loading earlier games again' : 'Load earlier games'}

@@ -10,25 +10,32 @@ export async function publish(db, send, channel, refresh = false) {
   db.exec(`INSERT OR IGNORE INTO counters (day, activity, puzzle, choice, total) VALUES
     ('all', 'visitors', '', '', 0), ('all', 'players', '', '', 0),
     (date('now'), 'visitors', '', '', 0), (date('now'), 'players', '', '', 0)`)
-  if (refresh) db.exec(`UPDATE counters SET pending = 1
+  if (refresh) db.exec(`UPDATE counters SET pending = 1, pending_since = coalesce(pending_since, unixepoch())
     WHERE activity IN ('visitors', 'players') AND day IN ('all', date('now'))`)
-  const batch = db.prepare(`SELECT day AS stat_day, activity, puzzle AS ballot, choice, total AS tally
-    FROM counters WHERE pending = 1 LIMIT 250`)
-  const ack = db.prepare(`UPDATE counters SET pending = 0
+  const snapshot = db.prepare(`SELECT day AS stat_day, activity, puzzle AS ballot, choice, total AS tally
+    FROM counters WHERE pending = 1 ORDER BY pending_since LIMIT 10000`).all()
+  const ack = db.prepare(`UPDATE counters SET pending = 0, pending_since = NULL
     WHERE day = ? AND activity = ? AND puzzle = ? AND choice = ? AND total = ?`)
-  for (let i = 0; i < 40; i++) {
-    const rows = batch.all()
-    if (!rows.length) break
+  const newer = db.prepare(`UPDATE counters SET pending_since = unixepoch()
+    WHERE day = ? AND activity = ? AND puzzle = ? AND choice = ? AND total > ? AND pending = 1`)
+  for (let i = 0; i < snapshot.length; i += 250) {
+    const rows = snapshot.slice(i, i + 250)
     await send(rows.map(row => ({ ...row, channel, message: 'Snubbed ' + row.activity })))
     db.exec('BEGIN IMMEDIATE')
     try {
-      for (const r of rows) ack.run(r.stat_day, r.activity, r.ballot, r.choice, r.tally)
+      for (const r of rows) {
+        const key = [r.stat_day, r.activity, r.ballot, r.choice, r.tally]
+        if (!ack.run(...key).changes) newer.run(...key)
+      }
       db.exec('COMMIT')
     } catch (error) {
-      db.exec('ROLLBACK')
+      if (db.isTransaction) db.exec('ROLLBACK')
       throw error
     }
   }
+  // A hot key may have advanced during delivery. Its delivered version is fresh.
+  const age = db.prepare('SELECT coalesce(unixepoch() - min(pending_since), 0) AS age FROM counters WHERE pending = 1').get().age
+  return { delivered: snapshot.length, age }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -37,7 +44,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       !['live', 'check'].includes(SNUBBED_CHANNEL)) throw new Error('Missing analytics configuration')
   const db = new DatabaseSync(SNUBBED_DB)
   try {
-    await publish(db, async rows => {
+    const report = await publish(db, async rows => {
       const result = await fetch('https://' + BETTER_STACK_HOST, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
         headers: { Authorization: 'Bearer ' + BETTER_STACK_TOKEN, 'Content-Type': 'application/json' },
@@ -45,6 +52,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       })
       if (!result.ok) throw new Error('Better Stack ingestion failed with HTTP ' + result.status)
     }, SNUBBED_CHANNEL, new Date().getUTCMinutes() % 15 === 0)
+    if (!report) throw new Error('Missing analytics database')
+    console.log(JSON.stringify({ operation: 'export', delivered: report.delivered, backlog_seconds: report.age }))
+    if (report.age > 300) throw new Error('Stale analytics backlog')
+    if (process.env.EXPORT_HEARTBEAT) {
+      const ping = await fetch(process.env.EXPORT_HEARTBEAT, { signal: AbortSignal.timeout(5000), redirect: 'error' })
+      if (!ping.ok) throw new Error('Export heartbeat failed')
+    }
   } finally {
     db.close()
   }

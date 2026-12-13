@@ -13,7 +13,7 @@ export const searchNames = createServerFn({ method: 'GET' })
 
 export const submitTurn = createServerFn({ method: 'POST' })
   .validator(turnInput)
-  .handler(({ data }) => playTurn(data.date, data.token, data.turn))
+  .handler(({ data }) => playTurn(data))
 
 export const recordVisit = createServerFn({ method: 'POST' }).handler(() => visit())
 

@@ -4,6 +4,20 @@ import { test, expect } from 'vitest'
 import { analytics } from '../server/analytics.server'
 import { publish } from '../../deploy/export.mjs'
 
+test('a busy counter is sent only once per run and unconfirmed visitors never enter audience statistics', async () => {
+  const db = new DatabaseSync(':memory:')
+  try {
+    const visit = analytics(db)
+    visit(null, { turn: { kind: 'hint', key: 'letters' }, state: { date: '2026-12-12', version: 1 } })
+    expect(db.prepare('SELECT * FROM browsers').all()).toHaveLength(0)
+    expect(db.prepare("SELECT total FROM counters WHERE activity='hints'").get().total).toBe(1)
+    let sends = 0
+    await publish(db, async () => visit('id' + ++sends), 'check')
+    expect(sends).toBe(1)
+    expect(db.prepare('SELECT * FROM counters WHERE pending=1').all()).toHaveLength(2)
+  } finally { db.close() }
+})
+
 test('a failed report is retried and concurrent increments survive acknowledgement', async () => {
   const db = new DatabaseSync(':memory:')
   try {

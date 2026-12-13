@@ -34,7 +34,7 @@ function action(turn: Turn): Turn {
     case 'guess':
       return { kind: 'guess', id: text(turn.id) }
     case 'hint':
-      return { kind: 'hint', row: row(turn.row), key: allowed<HintKey>(turn.key, ['genre', 'director', 'creator', 'costar', 'role', 'letters', 'work']) }
+      return { kind: 'hint', row: row(turn.row), key: allowed<HintKey>(turn.key, ['genre', 'director', 'creator', 'costar', 'role', 'ending', 'letters', 'work']) }
     case 'leave':
       return { kind: 'leave' }
     case 'open':
@@ -44,8 +44,20 @@ function action(turn: Turn): Turn {
   }
 }
 
-export function turnInput(input: { date: string; token: string; turn: Turn }) {
+export interface TurnInput {
+  date: string
+  token: string
+  turn: Turn
+  version?: number
+  replay?: Turn[]
+}
+
+export function turnInput(input: TurnInput) {
   const token = text(input?.token)
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(token)) invalid()
-  return { date: validDate(input.date), token, turn: action(input.turn) }
+  const version = input.version ?? 0
+  if (!Number.isInteger(version) || version < 0 || version > 96) return invalid()
+  if (input.replay && (!Array.isArray(input.replay) || input.replay.length !== version)) return invalid()
+  const replay = input.replay?.map(turn => turn.kind === 'open' ? invalid() : action(turn))
+  return { date: validDate(input.date), token, turn: action(input.turn), version, replay }
 }

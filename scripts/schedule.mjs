@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 
 const digest = (value) => createHash('sha256').update(value).digest('hex')
-export const ballotKey = (p) => digest(JSON.stringify([p.id, ...p.nominees.map((n) => n.id)])).slice(0, 24)
+export const ballotKey = (p) => digest(JSON.stringify([
+  p.id, p.type, p.medium, ...p.nominees.map(n => [n.id, n.winner, n.hints?.map(([key]) => key).sort()]),
+])).slice(0, 24)
 export const tieBreak = (id, name) => digest(id + ':' + name)
 
 export function schedule(puzzles, locked, previous) {

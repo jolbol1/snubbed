@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useDebouncedValue } from '@tanstack/react-pacer/debouncer'
 import { Button } from '@ui-sdk/react/button'
@@ -38,6 +38,7 @@ export function GuessForm({
 }) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
+  const queued = useRef<string | null>(null)
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const [labels] = useState(() => new Map<string, string>())
@@ -56,9 +57,15 @@ export function GuessForm({
 
   const submit = () => {
     if (pending) return
+    if (waiting && !picked) {
+      queued.current = query
+      setOpen(true)
+      return
+    }
+    queued.current = null
     // A name typed out in full counts without choosing it from the list.
     const named = matches.filter((n) => fold(n.label) === normalized)
-    const candidates = named.length ? named : matches
+    const candidates = named.length ? named : names
     const id = picked ?? (candidates.length === 1 ? candidates[0].value : null)
     if (short || !id || guessed.includes(id)) {
       if (search.isError) search.refetch()
@@ -77,11 +84,27 @@ export function GuessForm({
     setQuery('')
   }
 
+  useEffect(() => {
+    if (queued.current === null) return
+    if (pending || queued.current !== query || search.isError) queued.current = null
+    else if (!waiting) submit()
+  })
+
   return (
     <form
       className="guess"
       onFocus={() => onTyping(true)}
-      onBlur={() => onTyping(false)}
+      onKeyDownCapture={event => {
+        if (event.key !== 'Enter' || event.target !== input.current || event.nativeEvent.isComposing || !waiting) return
+        // Combobox normally handles Enter, but there is no active option yet.
+        event.preventDefault()
+        event.stopPropagation()
+        submit()
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) queued.current = null
+        onTyping(false)
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         submit()
@@ -100,6 +123,7 @@ export function GuessForm({
         onQueryChange={(next, { reason }) => {
           // Closing the list without choosing would otherwise wipe what's been typed.
           if (!next && !picked && ['outside-press', 'focus-out', 'window-blur'].includes(reason)) return
+          queued.current = null
           setQuery(next)
           if (picked && next !== labels.get(picked)) setPicked(null)
         }}
@@ -108,7 +132,9 @@ export function GuessForm({
         <ComboboxLabel className="sr-only">{label}</ComboboxLabel>
         <div className="search">
           <Icon name="search" />
-          <ComboboxInput ref={input} className="guess-input" placeholder={placeholder} autoComplete="off" autoCorrect="off" autoCapitalize="off" enterKeyHint="go" maxLength={80} spellCheck={false} />
+          <ComboboxInput ref={input} onKeyDown={(event) => {
+            if (event.key === 'Escape') queued.current = null
+          }} className="guess-input" placeholder={placeholder} autoComplete="off" autoCorrect="off" autoCapitalize="off" enterKeyHint="go" maxLength={80} spellCheck={false} />
         </div>
         <ComboboxContent className="guess-list">
           <ComboboxEmpty>

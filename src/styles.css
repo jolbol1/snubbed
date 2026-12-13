@@ -423,7 +423,7 @@ nav > a[aria-current], nav > a:hover, .nav-link:hover, .btn-quiet:hover {
 
 .misses, .btn-quiet { font-size: 14px; color: var(--soft); }
 .misses { padding-top: 12px; }
-.misses summary { width: fit-content; font-weight: 650; }
+.misses summary { display: list-item; width: fit-content; padding-block: 7px; font-weight: 650; }
 .misses ul { margin-top: 5px; }
 .misses li { display: inline; }
 .misses li + li::before { content: ' · '; }
@@ -673,11 +673,13 @@ nav > a[aria-current], nav > a:hover, .nav-link:hover, .btn-quiet:hover {
 }
 
 @media (max-width: 760px) and (pointer: coarse) {
-  [data-typing] .billing { min-height: 0; }
-  [data-typing] .billing-copy { width: 100%; padding: 10px 14px; }
-  [data-typing] .ticket h1 { font-size: 22px; margin-bottom: 0; }
-  [data-typing] :is(.ceremony, .print) { display: none; }
-  [data-typing] .play { margin-top: 12px; }
+  .game[data-typing][data-rows] {
+    & .billing { min-height: 0; }
+    & .billing-copy { width: 100%; padding: 8px 14px; }
+    & .ticket h1 { font-size: min(6.7cqw, 22px); margin-bottom: 0; }
+    & :is(.ceremony, .print) { display: none; }
+    & .play { margin-top: 10px; }
+  }
 }
 
 @media (max-width: 760px) {

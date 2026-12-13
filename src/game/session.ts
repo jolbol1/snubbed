@@ -86,6 +86,16 @@ function publish(state: Session) {
   sessionFor(state.date).setState(() => state)
 }
 
+export function restartAttempt(date: string) {
+  return exclusive(() => {
+    if (latest(date).phase === 'done') return
+    const id = crypto.randomUUID()
+    tokens.set(date, id)
+    write(`snubbed:attempt:${date}`, { id })
+    publish(newSession(date))
+  })
+}
+
 export function pickNominee(date: string, row: number) {
   return exclusive(() => publish(togglePick(latest(date), row)))
 }

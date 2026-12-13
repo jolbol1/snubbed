@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { hintCost, hintLabel, hintLine, rowPoints, spokenHint, type HintKey, type PublicPuzzle, type Session } from '../game/rules'
@@ -20,6 +21,8 @@ export function NomineeRow({
   onHint: (key: HintKey) => void
   onPick: () => void
 }) {
+  const rowElement = useRef<HTMLLIElement>(null)
+  const restoring = useRef(false)
   const found = session.found[index]
   const answer = session.answers?.[index]
   const shown = found ?? answer
@@ -35,8 +38,18 @@ export function NomineeRow({
   const line = hintLine(revealed, puzzle.type, puzzle.medium)
   const left = row.hints.filter((key) => session.hints[`${index}:${key}`] === undefined)
 
+  useEffect(() => {
+    if (!restoring.current || pending) return
+    restoring.current = false
+    const current = rowElement.current
+    if (!current || (document.activeElement !== document.body && !current.contains(document.activeElement))) return
+    const target = current.querySelector('button') ?? current.nextElementSibling?.querySelector('button')
+      ?? current.closest('main')?.querySelector<HTMLInputElement>('.guess-input')
+    target?.focus({ preventScroll: true })
+  }, [pending, left.length])
+
   return (
-    <li className="row" data-hinted={(!shown && left.length < row.hints.length) || undefined} data-found={Boolean(found) || undefined} data-winner={answer?.winner || undefined} data-missed={(done && !found) || undefined}>
+    <li ref={rowElement} className="row" data-hinted={(!shown && left.length < row.hints.length) || undefined} data-found={Boolean(found) || undefined} data-winner={answer?.winner || undefined} data-missed={(done && !found) || undefined}>
       <Envelope open={Boolean(shown)} />
       <div className="row-text">
         {shown ? (
@@ -78,7 +91,7 @@ export function NomineeRow({
       )}
       {!shown && session.phase === 'playing' && left.length > 0 && (
         <Popover presentation="auto">
-          <PopoverTrigger disabled={pending} className="row-btn">
+          <PopoverTrigger focusableWhenDisabled disabled={pending} className="row-btn">
             <Icon name="bulb" />
             <span>
               Hint <span className="sr-only">for {name}</span>
@@ -95,7 +108,7 @@ export function NomineeRow({
               ))}
             </p>
             {left.map((key) => (
-              <PopoverClose key={key} className="hint-btn" disabled={pending} onClick={() => onHint(key)}>
+              <PopoverClose key={key} className="hint-btn" disabled={pending} onClick={() => { restoring.current = true; onHint(key) }}>
                 <span>{hintLabel(key, puzzle.type, puzzle.medium)}</span>{' '}
                 <b>−{Math.min(points, hintCost(puzzle.type, key, puzzle.rows.length))}</b>
               </PopoverClose>
@@ -104,7 +117,7 @@ export function NomineeRow({
         </Popover>
       )}
       {found && !done && (
-        <Toggle disabled={pending} className="row-btn pick" pressed={session.pick === index} onPressedChange={onPick}>
+        <Toggle aria-label={`Pick to win: ${found.name}`} disabled={pending} className="row-btn pick" pressed={session.pick === index} onPressedChange={onPick}>
           <Star /> {session.pick === index ? (
             'Your pick'
           ) : (

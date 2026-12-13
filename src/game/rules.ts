@@ -1,7 +1,7 @@
 export type Show = 'oscars' | 'globes' | 'emmys'
 export type NomineeType = 'actor' | 'director' | 'work' | 'song'
 export type Medium = 'film' | 'tv'
-export type HintKey = 'genre' | 'director' | 'creator' | 'costar' | 'role' | 'letters' | 'work'
+export type HintKey = 'genre' | 'director' | 'creator' | 'costar' | 'role' | 'ending' | 'letters' | 'work'
 
 export interface PublicPuzzle {
   date: string
@@ -77,6 +77,7 @@ export const hintCost = (type: NomineeType, key: HintKey, rows: number) =>
   Math.round((Math.floor(NOMINEE_POT / rows) * (SHARES[type][key] ?? 0.2)) / 5) * 5
 
 export function hintLabel(key: HintKey, type: NomineeType, medium: Medium) {
+  if (key === 'ending') return 'Last letter'
   if (key === 'work') return medium === 'tv' ? 'Show' : 'Film'
   if (key === 'letters') return type === 'actor' || type === 'director' ? 'Initials' : 'First letters'
   if (key === 'costar') return type === 'actor' ? 'Co-star' : 'Star'
@@ -97,7 +98,7 @@ export function hintLine(hints: Partial<Record<HintKey, string>>, type: NomineeT
         : maker && `${type === 'song' ? 'from' : 'in'} a ${kind} ${made}`
   const start = [role && `as ${role}`, title].filter(Boolean).join(' ')
   const line = [start, costar && `with ${costar}`].filter(Boolean).join(', ')
-  return [hints.genre, line]
+  return [hints.genre, hints.ending && `Ends in ${hints.ending}`, line]
     .flatMap((part) => (part ? [part[0].toUpperCase() + part.slice(1)] : []))
     .join('. ')
 }

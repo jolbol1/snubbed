@@ -2,9 +2,18 @@ import { Suspense } from 'react'
 import { ClientOnly, Link, createFileRoute } from '@tanstack/react-router'
 import { Game } from '../components/Game'
 import { useToday } from '../game/today'
+import { localDate } from '../game/rules'
+import { puzzleOptions } from '../queries'
 import { pageHead } from '../seo'
 
-export const Route = createFileRoute('/')({ head: () => pageHead('home'), component: Tonight })
+export const Route = createFileRoute('/')({
+  head: () => pageHead('home'),
+  loader: async ({ context }) => {
+    const day = typeof window === 'undefined' ? new Date().toISOString().slice(0, 10) : localDate()
+    await context.queryClient.ensureQueryData(puzzleOptions(day))
+  },
+  component: Tonight,
+})
 
 function Tonight() {
   const introduction = (

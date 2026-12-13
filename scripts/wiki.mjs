@@ -1,3 +1,4 @@
+import { publishFiles } from './atomic.mjs'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -12,7 +13,7 @@ export async function cached(key, get) {
   const file = path.join(CACHE, crypto.createHash('sha1').update(key).digest('hex') + '.json')
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'))
   const value = await get()
-  fs.writeFileSync(file, JSON.stringify(value))
+  publishFiles([[file, JSON.stringify(value)]])
   return value
 }
 

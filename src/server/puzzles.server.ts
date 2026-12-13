@@ -1,3 +1,5 @@
+import { channel } from 'node:diagnostics_channel'
+import { editHints } from '../../scripts/ballots.mjs'
 import poolData from '../data/pools.json'
 import puzzleData from '../data/puzzles.json'
 import scheduleData from '../data/schedule.json'
@@ -32,7 +34,8 @@ interface Puzzle {
 
 type Pool = { id: string; name: string; on?: string[] }[]
 
-const puzzles = new Map((puzzleData as unknown as Puzzle[]).map((p) => [p.id, p]))
+const diagnostic = channel('snubbed.operation')
+const puzzles = new Map(editHints(puzzleData as unknown as Puzzle[]).map((p) => [p.id, p]))
 const schedule = scheduleData as string[]
 const pools = poolData as { people: Pool; works: Pool; songs: Pool }
 const folded = new Map(Object.values(pools).map((pool) => [pool, pool.map((item) => ({ item, text: fold(item.name) }))]))
@@ -50,6 +53,7 @@ export function puzzleFor(date: string): Puzzle {
 }
 
 export function publicPuzzle(date: string): PublicPuzzle {
+  diagnostic.publish({ name: 'puzzle' })
   const { show, category, type, medium, nth, year, nominees } = puzzleFor(date)
   return {
     date,
@@ -65,6 +69,7 @@ export function publicPuzzle(date: string): PublicPuzzle {
 }
 
 export function searchPool(type: NomineeType, medium: Medium, query: string) {
+  diagnostic.publish({ name: 'search' })
   const text = fold(query)
   if (text.length < 2) return []
   return folded
@@ -99,6 +104,7 @@ export const answersFor = (date: string): Answer[] =>
   puzzleFor(date).nominees.map(({ id, name, work, winner }) => ({ id, name, work, winner }))
 
 export function archive(until: string) {
+  diagnostic.publish({ name: 'archive' })
   if (!isDate(until)) throw new Error('Bad date')
   const last = until < latestDate() ? until : latestDate()
   const days = []

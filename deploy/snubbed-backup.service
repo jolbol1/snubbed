@@ -15,4 +15,5 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-PrivateNetwork=yes
+EnvironmentFile=/etc/snubbed/backup.env
+TimeoutStartSec=15min

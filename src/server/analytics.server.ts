@@ -3,15 +3,16 @@ import type { DatabaseSync } from 'node:sqlite'
 import { getCookie, getRequestHeaders, setCookie } from '@tanstack/react-start/server'
 import type { Session, Turn } from '../game/rules'
 
-export function visitor() {
+// undefined = opted out, null = aggregate-only, string = confirmed returning cookie.
+export function visitor(issue = false) {
   if (process.env.SNUBBED_ANALYTICS !== '1') return
   const headers = getRequestHeaders()
   if (headers.get('sec-gpc') === '1' || headers.get('dnt') === '1') return
   const key = '__Host-snubbed-browser'
-  let id = getCookie(key)
+  const id = getCookie(key)
   if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) {
-    id = randomUUID()
-    setCookie(key, id, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 365 * 86400 })
+    if (issue) setCookie(key, randomUUID(), { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 365 * 86400 })
+    return null
   }
   return createHash('sha256').update(id).digest('hex')
 }
@@ -29,21 +30,27 @@ export function analytics(db: DatabaseSync) {
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS pending_counters ON counters(pending) WHERE pending = 1;
   `)
+  if (!db.prepare('PRAGMA table_info(counters)').all().some(column => column.name === 'pending_since')) {
+    db.exec('ALTER TABLE counters ADD COLUMN pending_since INTEGER')
+  }
   const read = db.prepare('SELECT visited, played FROM browsers WHERE id = ?')
   const save = db.prepare(`INSERT INTO browsers VALUES (?, ?, ?) ON CONFLICT(id)
     DO UPDATE SET visited = excluded.visited, played = excluded.played`)
-  const bump = db.prepare(`INSERT INTO counters (day, activity, puzzle, choice, total) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(day, activity, puzzle, choice) DO UPDATE SET total = total + excluded.total, pending = 1`)
+  const bump = db.prepare(`INSERT INTO counters (day, activity, puzzle, choice, total, pending_since) VALUES (?, ?, ?, ?, ?, unixepoch())
+    ON CONFLICT(day, activity, puzzle, choice) DO UPDATE SET total = total + excluded.total,
+      pending_since = CASE WHEN pending = 1 THEN coalesce(pending_since, unixepoch()) ELSE unixepoch() END, pending = 1`)
 
   // Called inside the same write transaction as the accepted turn.
-  return (id: string, move?: { turn: Turn; state: Session }, day = new Date().toISOString().slice(0, 10)) => {
-    const prior = read.get(id)
-    if (!prior) bump.run('all', 'visitors', '', '', 1)
-    if (prior?.visited !== day) bump.run(day, 'visitors', '', '', 1)
-    if (move && !prior?.played) bump.run('all', 'players', '', '', 1)
-    if (move && prior?.played !== day) bump.run(day, 'players', '', '', 1)
-    if (prior?.visited !== day || (move && prior?.played !== day)) {
-      save.run(id, day, move ? day : prior?.played ?? null)
+  return (id: string | null, move?: { turn: Turn; state: Session }, day = new Date().toISOString().slice(0, 10)) => {
+    if (id !== null) {
+      const prior = read.get(id)
+      if (!prior) bump.run('all', 'visitors', '', '', 1)
+      if (prior?.visited !== day) bump.run(day, 'visitors', '', '', 1)
+      if (move && !prior?.played) bump.run('all', 'players', '', '', 1)
+      if (move && prior?.played !== day) bump.run(day, 'players', '', '', 1)
+      if (prior?.visited !== day || (move && prior?.played !== day)) {
+        save.run(id, day, move ? day : prior?.played ?? null)
+      }
     }
     if (!move) return
     const { turn, state } = move

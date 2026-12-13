@@ -22,7 +22,7 @@ test('every puzzle is playable', () => {
       expect(pool.has(n.id), `${p.id}: ${n.name} can't be guessed`).toBe(true)
       if (p.type === 'work') expect(pools.works.find((x) => x.id === n.id)!.on, `${p.id}: ${n.name}`).toContain(p.medium)
       expect(n.clues.length, `${p.id}: ${n.name} has no clue`).toBeGreaterThan(0)
-      expect(n.hints.length, `${p.id}: ${n.name} has no hints`).toBeGreaterThan(0)
+      expect(n.hints.length, `${p.id}: ${n.name} needs at least two hints`).toBeGreaterThan(1)
     }
   }
 })

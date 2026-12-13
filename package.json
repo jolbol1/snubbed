@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:browser": "node scripts/browser-check.mjs",
+    "test:recovery": "node scripts/check-recovery.mjs",
     "data": "node scripts/build-data.mjs"
   },
   "dependencies": {

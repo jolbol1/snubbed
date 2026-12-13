@@ -18,6 +18,7 @@ import {
   WINNER_BONUS,
   dayName,
   foundCount,
+  hasStarted,
   hintLabel,
   missesLeft,
   pickedWinner,
@@ -28,8 +29,8 @@ import {
   type PublicPuzzle,
   type Session,
 } from '../game/rules'
-import { pickNominee, sessionFor } from '../game/session'
-import { play } from '../game/play'
+import { pickNominee, restartAttempt, sessionFor } from '../game/session'
+import { play, RecoveryError } from '../game/play'
 import { goToToday } from '../game/today'
 import { puzzleOptions } from '../queries'
 import { puzzlePath } from '../seo'
@@ -48,6 +49,7 @@ export function Game({ date, today }: { date: string; today: string }) {
   const rows = puzzle.rows.length
 
   // The winner gets a moment alone before the score and the rest of the names.
+  const [wasFinished] = useState(() => saved.phase === 'done')
   const [animate, setAnimate] = useState(false)
   const revealing = animate && saved.phase === 'done'
   useEffect(() => {
@@ -102,7 +104,16 @@ export function Game({ date, today }: { date: string; today: string }) {
           {phase === 'picking' && !opening && <Picking session={session} rows={rows} />}
           {opening && <p className="opening">{revealing ? 'The envelope is open.' : 'Opening the envelope…'}</p>}
           {move.isError && phase !== 'done' && (
-            <p className="problem" role="alert">That didn’t go through. Check your connection and try again.</p>
+            move.error instanceof RecoveryError ? (
+              <div className="problem" role="alert">
+                We couldn’t restore this game. Your other scores are safe.
+                <Button className="btn" data-agent-confirm="Clears progress for this game" onClick={async () => {
+                  if (!window.confirm('Start this game again? This will clear only this game’s progress.')) return
+                  await restartAttempt(date)
+                  move.reset()
+                }}>Restart this game</Button>
+              </div>
+            ) : <p className="problem" role="alert">That didn’t go through. Check your connection and try again.</p>
           )}
           <p className="sr-only" role="status">
             {revealing && winner ? `The winner is ${winner}` : announcement}
@@ -136,10 +147,10 @@ export function Game({ date, today }: { date: string; today: string }) {
         <aside className="summary" aria-label="Score and winner">
           {phase !== 'done' && <Score total={scoreParts(session, puzzle).total} left={missesLeft(session)} />}
           <TopSpot session={saved} revealing={revealing} pending={opening} onOpen={() => move.mutate({ kind: 'open', pick: session.pick })} />
-          {phase === 'done' && <Verdict session={session} puzzle={puzzle} isToday={date === today} />}
+          {phase === 'done' && <Verdict focusScore={!wasFinished} session={session} puzzle={puzzle} isToday={date === today} />}
         </aside>
 
-        {session.guesses.length > 0 && (
+        {hasStarted(session) && (
           <div className="extras">
             <Misses session={session} />
             {phase === 'playing' && <LeaveEarly pending={move.isPending} onLeave={() => move.mutate({ kind: 'leave' })} />}
@@ -269,11 +280,11 @@ function Picking({ session, rows }: { session: Session; rows: number }) {
 
 const onPhone = () => typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches
 
-function Verdict({ session, puzzle, isToday }: { session: Session; puzzle: PublicPuzzle; isToday: boolean }) {
+function Verdict({ session, puzzle, isToday, focusScore }: { focusScore: boolean; session: Session; puzzle: PublicPuzzle; isToday: boolean }) {
   const parts = scoreParts(session, puzzle)
   const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle')
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus(), [])
+  useEffect(() => { if (focusScore) heading.current?.focus() }, [focusScore])
   const share = async () => {
     const url = location.origin + puzzlePath(session.date)
     const text = shareText(session, puzzle)

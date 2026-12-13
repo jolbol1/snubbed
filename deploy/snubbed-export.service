@@ -5,11 +5,13 @@ ConditionPathExists=/var/lib/snubbed/attempts.sqlite
 
 [Service]
 Type=oneshot
+TimeoutStartSec=50
 User=snubbed
 Group=snubbed
 WorkingDirectory=/opt/snubbed/current
 Environment=SNUBBED_CHANNEL=live SNUBBED_DB=/var/lib/snubbed/attempts.sqlite
 EnvironmentFile=/etc/snubbed/telemetry.env
+EnvironmentFile=/etc/snubbed/export.env
 ExecStart=/usr/bin/node deploy/export.mjs
 StateDirectory=snubbed
 StateDirectoryMode=0700
