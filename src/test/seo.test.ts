@@ -31,6 +31,7 @@ test('only published games and the two landing pages get share images', async ()
   for (const id of ['home', 'archive', '2026-12-11']) {
     const response = await cardResponse(id + '.jpg')
     expect(response.headers.get('content-type')).toBe('image/jpeg')
+    expect(response.headers.get('cache-control')).toBe('public, max-age=300')
     const bytes = Buffer.from(await response.arrayBuffer())
     expect(bytes.length).toBeLessThan(500_000)
     const image = await loadImage(bytes)

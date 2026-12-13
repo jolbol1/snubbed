@@ -42,6 +42,7 @@ export function analytics(db: DatabaseSync) {
   if (!db.prepare('PRAGMA table_info(counters)').all().some(column => column.name === 'pending_since')) {
     db.exec('ALTER TABLE counters ADD COLUMN pending_since INTEGER')
   }
+  db.exec('UPDATE counters SET pending_since=unixepoch() WHERE pending=1 AND pending_since IS NULL')
   const read = db.prepare('SELECT visited, played FROM browsers WHERE id = ?')
   const save = db.prepare(`INSERT INTO browsers (id, visited, played) VALUES (?, ?, ?) ON CONFLICT(id)
     DO UPDATE SET visited = max(visited,excluded.visited),

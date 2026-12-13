@@ -41,6 +41,7 @@ export function openAttempts(path: string, provision = true) {
   const db = new DatabaseSync(path)
   let record: ReturnType<typeof analytics>
   try {
+    if (typeof db.isTransaction !== 'boolean') throw new Error('Unsupported Node.js version for SQLite transactions')
     const id = db.prepare('PRAGMA application_id').get()!.application_id
     if (id && id !== applicationId) throw new Error('Unexpected database')
     if (!provision) {
@@ -142,12 +143,13 @@ export function openAttempts(path: string, provision = true) {
       throw error
     }
   }
-  function result(date: string, token: string, submission: string): Session | null {
+  function result(date: string, token: string, submission: string, inspect = false): Session | null {
     return transaction(() => {
       const id = attemptId(date, token)
       const row = read.get(id)
       const state = row && JSON.parse(String(row.state))
       if (state?.phase === 'done') return state
+      if (inspect) return null
       // A delayed POST must not seal a choice after the picker becomes editable again.
       db.prepare('INSERT OR IGNORE INTO cancelled VALUES (?, unixepoch()+86400)').run(attemptId(id, submission))
       return null
@@ -216,8 +218,8 @@ export async function visit({ confirm, receipt }: { confirm: boolean; receipt?: 
   return false
 }
 
-export function checkResult(input: { date: string; token: string; submission: string }) {
-  return writeWithRetry(() => database().result(input.date, input.token, input.submission))
+export function checkResult(input: { date: string; token: string; submission: string; inspect: boolean }) {
+  return writeWithRetry(() => database().result(input.date, input.token, input.submission, input.inspect))
 }
 
 export async function playTurn(input: TurnInput): Promise<(Session & { receipt?: string }) | { recovery: true }> {

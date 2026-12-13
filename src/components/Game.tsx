@@ -75,13 +75,16 @@ export function Game({ date, today }: { date: string; today: string }) {
     onMutate: (turn) => setAnimate(turn.kind === 'open' && !matchMedia('(prefers-reduced-motion: reduce)').matches),
     onError: () => setAnimate(false),
   })
-  const resume = useMutation({ mutationFn: (_id: string) => resumeOpen(date), networkMode: 'always' })
+  const resume = useMutation({ mutationFn: (id: string) => resumeOpen(date, id), networkMode: 'always' })
   const pending = saved.pending?.submission
   const checking = pending && !move.isPending
   useEffect(() => {
     if (!checking || pending === resume.variables) return
     // A second tab without Web Locks has to let the original request finish first.
     const wait = navigator.locks || move.isError ? 0 : Math.max(0, (saved.pending?.since ?? 0) + 30000 - Date.now())
+    if (wait) void resumeOpen(date, pending, true).catch(() => {
+      // The scheduled reconciliation below will retry.
+    })
     const timer = setTimeout(() => resume.mutate(pending), wait)
     return () => clearTimeout(timer)
   }, [checking, pending, resume.variables, resume.mutate, move.isError, saved.pending?.since])

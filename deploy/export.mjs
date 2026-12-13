@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url'
 // Each report replaces a previous total (max in Better Stack). Retries are idempotent.
 // A concurrent increment keeps the row pending for the next pass.
 export async function publish(db, send, channel, refresh = false) {
+  if (typeof db.isTransaction !== 'boolean') throw new Error('Unsupported Node.js version for SQLite transactions')
   db.exec('PRAGMA busy_timeout = 5000')
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='counters'").get()) return
   // Emit real zeroes on quiet days and republish lifetime totals after midnight.
-  db.exec(`INSERT OR IGNORE INTO counters (day, activity, puzzle, choice, total) VALUES
-    ('all', 'visitors', '', '', 0), ('all', 'players', '', '', 0),
-    (date('now'), 'visitors', '', '', 0), (date('now'), 'players', '', '', 0)`)
+  db.exec(`INSERT OR IGNORE INTO counters (day, activity, puzzle, choice, total, pending_since) VALUES
+    ('all', 'visitors', '', '', 0, unixepoch()), ('all', 'players', '', '', 0, unixepoch()),
+    (date('now'), 'visitors', '', '', 0, unixepoch()), (date('now'), 'players', '', '', 0, unixepoch())`)
   if (refresh) db.exec(`UPDATE counters SET pending = 1, pending_since = coalesce(pending_since, unixepoch())
     WHERE activity IN ('visitors', 'players') AND day IN ('all', date('now'))`)
   const snapshot = db.prepare(`SELECT day AS stat_day, activity, puzzle AS ballot, choice, total AS tally

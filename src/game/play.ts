@@ -19,22 +19,22 @@ function envelopeLock<T>(date: string, work: () => Promise<T>) {
   return navigator.locks ? navigator.locks.request('snubbed:open:' + date, work) : work()
 }
 
-async function reconcile(date: string) {
+async function reconcile(date: string, expected: string, inspect = false) {
   const saved = latest(date)
   if (saved.phase === 'done') {
     sessionFor(date).setState(() => saved)
     return saved
   }
-  if (!saved.pending) return null
+  if (saved.pending?.submission !== expected) return null
   const { token, submission } = saved.pending
-  const state = await checkEnvelope({ data: { date, token, submission }, signal: AbortSignal.timeout(8000) })
+  const state = await checkEnvelope({ data: { date, token, submission, inspect }, signal: AbortSignal.timeout(8000) })
   if (state) await saveTurn(state, saved.live, token)
-  else await clearOpen(date, submission)
+  else if (!inspect) await clearOpen(date, submission)
   return state
 }
 
-export function resumeOpen(date: string) {
-  return envelopeLock(date, () => reconcile(date))
+export function resumeOpen(date: string, submission: string, inspect = false) {
+  return envelopeLock(date, () => reconcile(date, submission, inspect))
 }
 
 export function play(date: string, turn: Turn) {
@@ -74,7 +74,7 @@ async function perform(date: string, turn: Turn) {
   } catch (error) {
     if (submission && error instanceof RecoveryError) await clearOpen(date, submission)
     else if (submission) {
-      const result = await reconcile(date)
+      const result = await reconcile(date, submission)
       if (result) return result
     }
     throw error

@@ -15,10 +15,6 @@ map $uri $snubbed_route {
     /archive archive;
     /sitemap.xml sitemap;
 }
-map $arg_v $snubbed_image_version {
-    default "";
-    2 v2;
-}
 map $status $snubbed_error { default 0; ~^[45] 1; }
 log_format snubbed_safe '$time_iso8601 $snubbed_route $status $request_time';
 
@@ -66,7 +62,8 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_cache snubbed;
-        proxy_cache_key "$host$uri$snubbed_image_version";
+        # Scope cached responses to this release, including during a proxy switch.
+        proxy_cache_key "$host$realpath_root$uri";
         proxy_cache_lock on;
         proxy_cache_valid 200 5m;
         proxy_cache_use_stale updating error timeout;

@@ -42,3 +42,17 @@ test('a failed report is retried and concurrent increments survive acknowledgeme
     db.close()
   }
 })
+
+test('quiet-day totals keep a backlog timestamp even when the first upload fails outside refresh', async () => {
+  const db = new DatabaseSync(':memory:')
+  try {
+    analytics(db)
+    await expect(publish(db, async () => { throw Error('unavailable') }, 'check', false)).rejects.toThrow()
+    const rows = db.prepare('SELECT pending_since FROM counters WHERE pending=1').all()
+    expect(rows).toHaveLength(4)
+    expect(rows.every(row => row.pending_since > 0)).toBe(true)
+    db.exec('UPDATE counters SET pending_since = NULL')
+    analytics(db)
+    expect(db.prepare('SELECT count(*) n FROM counters WHERE pending_since IS NULL').get().n).toBe(0)
+  } finally { db.close() }
+})

@@ -10,7 +10,7 @@ A daily awards game. You get a category from the Oscars, Golden Globes or Emmys,
 
 ## Run it
 
-Use Node 22.13+ with built-in SQLite or a newer LTS release.
+For development and tests use Node 22.22.2+, 24.15+ or 26+. The deployed service supports Node 22.22+ with built-in SQLite.
 
 ```bash
 npm install

@@ -23,9 +23,10 @@ const baseURL = 'https://snubbed.test'
 let db
 
 try {
-  for (const mode of ['overlap', 'blocked', 'dnt', 'gpc', 'no-locks', 'offline', 'lost', 'unsent', 'reload', 'restored', 'failure']) {
+  for (const mode of ['overlap', 'blocked', 'dnt', 'gpc', 'no-locks', 'offline', 'lost', 'unsent', 'reload', 'reload-no-locks', 'restored', 'failure']) {
     const optedOut = ['dnt', 'gpc'].includes(mode)
-    const counted = !optedOut && !['blocked', 'no-locks'].includes(mode)
+    const lockless = mode.endsWith('no-locks')
+    const counted = !optedOut && !lockless && mode !== 'blocked'
     const recovered = mode === 'overlap' || mode === 'restored'
     if (db) db.exec('DELETE FROM attempts; DELETE FROM browsers; DELETE FROM counters; DELETE FROM audience; DELETE FROM receipts')
     let drop = false
@@ -36,7 +37,7 @@ try {
       baseURL, viewport: { width: 390, height: 690 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
       extraHTTPHeaders: mode === 'dnt' ? { DNT: '1' } : mode === 'gpc' ? { 'Sec-GPC': '1' } : {},
     })
-    if (mode === 'no-locks') await context.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
+    if (lockless) await context.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
     let release
     const delay = new Promise(resolve => { release = resolve })
     let posts = 0
@@ -66,7 +67,7 @@ try {
       const body = Buffer.from(await res.arrayBuffer())
       if (rpc && res.status >= 500) fault = { status: res.status, text: body.toString(), url: req.url(), data: req.postData() }
       if (lose) {
-        blocked = mode === 'reload'
+        blocked = mode.startsWith('reload')
         return route.abort()
       }
       if (mode === 'blocked') delete headers['set-cookie']
@@ -106,10 +107,14 @@ try {
         await app.fetch.flush()
         const failures = deliveries.filter(Array.isArray).flat().filter(row => row.operation === 'turn.guess' && row.failures)
         assert.equal(failures.length, 1)
-        const invalid = await app.fetch(new Request(firstVisit, { method: 'POST', headers: {
-          'content-type': 'application/json', 'x-tsr-serverfn': 'true',
-        }, body: '{}' }))
-        assert.equal(invalid.status, 400)
+        const object = { t: 10, p: { k: [], v: [] } }
+        for (const malformed of [{}, { t: object, m: [] }, { t: object, m: [], f: 127 },
+          { t: { ...object, i: 0, o: 0, p: { k: ['data'], v: [{ t: 9, a: [] }] } }, m: [], f: 127 }]) {
+          const invalid = await app.fetch(new Request(firstVisit, { method: 'POST', headers: {
+            'content-type': 'application/json', 'x-tsr-serverfn': 'true',
+          }, body: JSON.stringify(malformed) }))
+          assert.equal(invalid.status, 400)
+        }
         const invalidTurn = await app.fetch(new Request(fault.url, { method: 'POST', headers: {
           'content-type': 'application/json', 'x-tsr-serverfn': 'true', origin: baseURL,
         }, body: fault.data.replace('2026-12-11', 'bad-date') }))
@@ -141,7 +146,7 @@ try {
         await page.reload()
         await page.waitForLoadState('networkidle')
       }
-      drop = ['lost', 'unsent', 'reload'].includes(mode)
+      drop = ['lost', 'unsent', 'reload', 'reload-no-locks'].includes(mode)
       await page.locator('.btn-open').click()
       if (mode === 'unsent') {
         await page.getByRole('alert').waitFor()
@@ -149,7 +154,7 @@ try {
         await page.locator('.pick').click()
         await page.getByRole('button', { name: 'Open with no pick' }).click()
       }
-      if (mode === 'reload') {
+      if (mode.startsWith('reload')) {
         await page.getByRole('button', { name: 'Check result' }).waitFor()
         assert.ok(await page.locator('.pick').isDisabled())
         blocked = false
@@ -169,7 +174,7 @@ try {
       for (const key of ['hit', 'starts', 'gave_up']) assert.equal(count(key), Number(!optedOut && mode !== 'restored'), mode + ' ' + key)
       assert.equal(count('finishes'), Number(!optedOut && !recovered))
       assert.equal(count('recovered_finishes'), Number(recovered))
-      if (mode === 'lost' || mode === 'reload') assert.match(await page.locator('.winner-copy').innerText(), /You picked|You called it/)
+      if (mode === 'lost' || mode.startsWith('reload')) assert.match(await page.locator('.winner-copy').innerText(), /You picked|You called it/)
       assert.deepEqual(errors, [])
       console.log('Passed isolated production game:', mode)
     } finally {

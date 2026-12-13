@@ -17,8 +17,8 @@ export const submitTurn = createServerFn({ method: 'POST' })
   .handler(({ data }) => operation('turn.' + data.turn.kind, () => playTurn(data)))
 
 export const checkEnvelope = createServerFn({ method: 'POST' })
-  .validator(validate('result', (input: { date: string; token: string; submission: string }) =>
-    ({ date: validDate(input?.date), token: uuid(input?.token), submission: uuid(input?.submission) })))
+  .validator(validate('result', (input: { date: string; token: string; submission: string; inspect?: boolean }) =>
+    ({ date: validDate(input?.date), token: uuid(input?.token), submission: uuid(input?.submission), inspect: input?.inspect === true })))
   .handler(({ data }) => operation('result', () => checkResult(data)))
 
 export const recordVisit = createServerFn({ method: 'POST' })

@@ -188,6 +188,6 @@ export async function cardResponse(file: string) {
     image.catch(() => { if (cards.get(id) === image) cards.delete(id) })
   }
   return new Response(new Uint8Array(await image), {
-    headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800' },
+    headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=300' },
   })
 }
