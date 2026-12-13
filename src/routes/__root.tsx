@@ -1,6 +1,8 @@
 import display from '@fontsource-variable/newsreader/files/newsreader-latin-standard-normal.woff2?url'
 import body from '@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url'
 import type { QueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { recordVisit } from '../server/api'
 import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
 import { Problem } from '../components/Problem'
 import { Theatre } from '../components/Theatre'
@@ -29,14 +31,21 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: 'manifest', href: '/manifest.webmanifest' },
     ],
   }),
-  component: () => (
-    <Theatre>
-      <Outlet />
-    </Theatre>
-  ),
+  component: Root,
   notFoundComponent: () => <Problem title="Wrong theatre" text="There’s nothing showing at this address." />,
   shellComponent: RootDocument,
 })
+
+function Root() {
+  useEffect(() => {
+    if (import.meta.env.PROD) void recordVisit().catch(() => {})
+  }, [])
+  return (
+    <Theatre>
+      <Outlet />
+    </Theatre>
+  )
+}
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (

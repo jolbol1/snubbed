@@ -56,6 +56,10 @@ function HowTo() {
             Choose from the nominees you found. You can change your pick until you open the envelope. A correct pick earns {WINNER_BONUS} points.
           </li>
         </ol>
+        <p className="credits">
+          A first-party cookie lets us count visitors and daily players. We share counts of selected answers and scores
+          with Better Stack. Your search text stays out of analytics. Enable Global Privacy Control or Do Not Track to opt out.
+        </p>
         <Credits />
         <DialogClose className="btn btn-main">Got it</DialogClose>
       </DialogContent>

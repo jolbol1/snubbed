@@ -1,0 +1,23 @@
+[Unit]
+Description=Snubbed daily game
+After=network.target
+
+[Service]
+User=snubbed
+Group=snubbed
+WorkingDirectory=/opt/snubbed/current
+Environment=NODE_ENV=production SNUBBED_ANALYTICS=1 SNUBBED_DB=/var/lib/snubbed/attempts.sqlite
+ExecStart=/usr/bin/node deploy/server.mjs
+StateDirectory=snubbed
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

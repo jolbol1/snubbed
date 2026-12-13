@@ -9,6 +9,7 @@
     "dev": "vite dev --port 3000",
     "generate-routes": "vite build",
     "build": "vite build",
+    "start": "node deploy/server.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:browser": "node scripts/browser-check.mjs",
@@ -29,6 +30,7 @@
     "@ui-sdk/react": "^0.1.0-beta.25",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "srvx": "1.0.9",
     "tailwindcss": "^4.1.18"
   },
   "devDependencies": {

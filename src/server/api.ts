@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { playTurn } from './attempts.server'
+import { playTurn, visit } from './attempts.server'
 import { archive, publicPuzzle, searchPool } from './puzzles.server'
 import { searchInput, turnInput, validDate } from './validation'
 
@@ -14,6 +14,8 @@ export const searchNames = createServerFn({ method: 'GET' })
 export const submitTurn = createServerFn({ method: 'POST' })
   .validator(turnInput)
   .handler(({ data }) => playTurn(data.date, data.token, data.turn))
+
+export const recordVisit = createServerFn({ method: 'POST' }).handler(() => visit())
 
 export const getArchive = createServerFn({ method: 'GET' })
   .validator((input: { until: string }) => ({ until: validDate(input?.until) }))

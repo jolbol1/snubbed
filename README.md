@@ -2,6 +2,8 @@
 
 A daily awards game. You get a category from the Oscars, Golden Globes or Emmys, like Best Actor 2013. Name everyone who was nominated, then pick who won.
 
+[Play Snubbed](https://snubbed.onbetterstack.com) · [Better Stack deployment and analytics](deploy/README.md)
+
 - Finding every nominee is worth 600 points. Hints cost some of that nominee's points.
 - Picking the winner is worth 200.
 - You get 10 misses. Find everyone and each unused miss is worth 20.

@@ -1,0 +1,18 @@
+[Unit]
+Description=Back up Snubbed attempts and game statistics
+ConditionPathExists=/var/lib/snubbed/attempts.sqlite
+
+[Service]
+Type=oneshot
+User=snubbed
+Group=snubbed
+# A read-only connection may still need to create SQLite's WAL and shared memory files.
+StateDirectory=snubbed snubbed-backups
+StateDirectoryMode=0700
+ExecStart=/bin/sh /opt/snubbed/current/deploy/backup.sh
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes

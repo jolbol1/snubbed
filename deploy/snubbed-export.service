@@ -1,0 +1,20 @@
+[Unit]
+Description=Send Snubbed totals to Better Stack
+After=network-online.target snubbed.service
+ConditionPathExists=/var/lib/snubbed/attempts.sqlite
+
+[Service]
+Type=oneshot
+User=snubbed
+Group=snubbed
+WorkingDirectory=/opt/snubbed/current
+Environment=SNUBBED_CHANNEL=live SNUBBED_DB=/var/lib/snubbed/attempts.sqlite
+EnvironmentFile=/etc/snubbed/telemetry.env
+ExecStart=/usr/bin/node deploy/export.mjs
+StateDirectory=snubbed
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
