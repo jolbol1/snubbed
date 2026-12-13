@@ -12,6 +12,8 @@ Each day, name the nominees in one category from the Oscars, Golden Globes or Em
 - Pick the winner for **200 points**.
 - You get 10 misses. Find everyone and earn **20 points** for each unused miss.
 
+Open the envelope to see how you compare with other finishes on the same puzzle. Ties share a place. A popular wrong guess appears only if it came up at least three times. Shared results stay spoiler-free.
+
 ### On mobile
 
 <p align="center">
@@ -31,6 +33,8 @@ npm run dev
 ```
 
 Then open http://localhost:3000.
+
+For local score comparisons, run `SNUBBED_ANALYTICS=1 npm run dev` and play the same puzzle in separate browser profiles. Counts stay in local SQLite. The ranking appears once there are five other eligible scores.
 
 ## The data
 

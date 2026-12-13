@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { operation, validate } from './operation.server'
-import { playTurn, visit, checkResult } from './attempts.server'
+import { playTurn, visit, checkResult, compareResult } from './attempts.server'
 import { archive, publicPuzzle, searchPool } from './puzzles.server'
 import { searchInput, turnInput, validDate, uuid } from './validation'
 
@@ -20,6 +20,12 @@ export const checkEnvelope = createServerFn({ method: 'POST' })
   .validator(validate('result', (input: { date: string; token: string; submission: string; inspect?: boolean }) =>
     ({ date: validDate(input?.date), token: uuid(input?.token), submission: uuid(input?.submission), inspect: input?.inspect === true })))
   .handler(({ data }) => operation('result', () => checkResult(data)))
+
+export const getComparison = createServerFn({ method: 'POST' })
+  .validator(validate('comparison', (input: { date: string; token: string }) => ({
+    date: validDate(input?.date), token: uuid(input?.token),
+  })))
+  .handler(({ data }) => operation('comparison', () => compareResult(data)))
 
 export const recordVisit = createServerFn({ method: 'POST' })
   .validator(validate('visit', (input?: { confirm?: boolean; receipt?: string }) => ({

@@ -65,12 +65,15 @@ const tokens = new Map<string, string>()
 const exclusive = <T,>(action: () => T): Promise<T> =>
   navigator.locks ? navigator.locks.request('snubbed:save', action) : Promise.resolve(action())
 
+export function savedToken(date: string) {
+  return read<{ id?: string }>(`snubbed:attempt:${date}`, {}).id ?? tokens.get(date)
+}
+
 export function attemptToken(date: string) {
   return exclusive(() => {
-    const key = `snubbed:attempt:${date}`
-    const token = read<{ id?: string }>(key, {}).id ?? tokens.get(date) ?? crypto.randomUUID()
+    const token = savedToken(date) ?? crypto.randomUUID()
     tokens.set(date, token)
-    write(key, { id: token })
+    write(`snubbed:attempt:${date}`, { id: token })
     return token
   })
 }
@@ -99,10 +102,6 @@ export function restartAttempt(date: string) {
   })
 }
 
-function sameAttempt(date: string, token: string) {
-  return (read<{ id?: string }>(`snubbed:attempt:${date}`, {}).id ?? tokens.get(date)) === token
-}
-
 export function pickNominee(date: string, row: number) {
   return exclusive(() => {
     const state = latest(date)
@@ -113,7 +112,7 @@ export function pickNominee(date: string, row: number) {
 export function beginOpen(date: string, token: string, pick: number | null) {
   return exclusive(() => {
     const current = latest(date)
-    if (!sameAttempt(date, token) || current.phase !== 'picking' || current.pending) throw new Error('Game changed')
+    if (savedToken(date) !== token || current.phase !== 'picking' || current.pending) throw new Error('Game changed')
     const submission = crypto.randomUUID()
     publish({ ...current, pick, pending: { token, submission, since: Date.now() } })
     return submission
@@ -130,7 +129,7 @@ export function clearOpen(date: string, submission: string) {
 export function saveTurn(next: Session, startedToday: boolean, token?: string) {
   return exclusive(() => {
     const { date } = next
-    if (token && !sameAttempt(date, token)) return
+    if (token && savedToken(date) !== token) return
     const current = latest(date)
     if (current.phase === 'done' || (next.phase !== 'done' && (current.pending || (current.version ?? 0) > (next.version ?? 0)))) {
       sessionFor(date).setState(() => current)

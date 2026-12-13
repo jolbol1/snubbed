@@ -18,6 +18,8 @@ Only aggregate counters go to the Snubbed gameplay source in Better Stack. They 
 sqlite3 -readonly /var/lib/snubbed/attempts.sqlite < /opt/snubbed/current/deploy/stats.sql
 ```
 
+After the envelope opens, the server verifies the finished attempt and compares its saved score with other finishes on that puzzle across all play dates. SQLite keeps a count per puzzle and score in `puzzle_scores`. Only new, unrecovered finishes eligible for analytics contribute. A flag on the attempt lets the query subtract its own score exactly once. At five other scores the average excludes the current attempt, the percentage counts strictly lower scores, and rank is one plus the number of higher scores. Ties share a place. Earlier attempts lack a record of analytics consent, so there is no backfill. Until ranking is available, the game can show the whole-puzzle average from six or more recorded finishes. The most common miss uses accepted guess counts, including unfinished games, with at least three occurrences. No player names, browser identifiers or individual scores are returned.
+
 The exporter uploads changed totals every minute and refreshes visitor and player counts every 15 minutes. Each run takes one bounded snapshot. Failed or changed totals stay pending. The charts filter the UTC activity day separately from delivery time. Each dashboard query takes the maximum of each daily counter before combining totals, so repeated exports are safe. Both dashboards are private.
 
 ## Service health

@@ -1,7 +1,16 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { fold } from './game/search'
 import { addDays, LAUNCH, type Medium, type NomineeType } from './game/rules'
-import { getArchive, getPuzzle, searchNames } from './server/api'
+import { getArchive, getComparison, getPuzzle, searchNames } from './server/api'
+
+export const comparisonOptions = (date: string, token: string) =>
+  queryOptions({
+    queryKey: ['comparison', date, token],
+    queryFn: ({ signal }) => getComparison({ data: { date, token }, signal }),
+    staleTime: 60_000,
+    gcTime: 0,
+    retry: 1,
+  })
 
 export const puzzleOptions = (date: string) =>
   queryOptions({

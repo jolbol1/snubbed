@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { applyGuess, applyHint, hasStarted, leaveEarly, newSession, scoreParts, type Session, type Turn } from '../game/rules'
 import { answersFor, checkGuess, hintValue, publicPuzzle } from './puzzles.server'
 import { analytics, visitor } from './analytics.server'
+import { comparisons } from './comparison.server'
 import { InvalidInput, type TurnInput } from './validation'
 
 const diagnostic = channel('snubbed.operation')
@@ -40,6 +41,7 @@ export function openAttempts(path: string, provision = true) {
   if (!provision && !file?.size) throw new Error('Missing game database')
   const db = new DatabaseSync(path)
   let record: ReturnType<typeof analytics>
+  let standings: ReturnType<typeof comparisons>
   try {
     if (typeof db.isTransaction !== 'boolean') throw new Error('Unsupported Node.js version for SQLite transactions')
     const id = db.prepare('PRAGMA application_id').get()!.application_id
@@ -55,11 +57,13 @@ export function openAttempts(path: string, provision = true) {
     const columns = db.prepare('PRAGMA table_info(attempts)').all()
     if (!columns.some(column => column.name === 'touched')) db.exec('ALTER TABLE attempts ADD COLUMN touched INTEGER')
     if (!columns.some(column => column.name === 'restored')) db.exec('ALTER TABLE attempts ADD COLUMN restored INTEGER NOT NULL DEFAULT 0')
+    if (!columns.some(column => column.name === 'ranked')) db.exec('ALTER TABLE attempts ADD COLUMN ranked INTEGER NOT NULL DEFAULT 0')
     db.exec(`CREATE INDEX IF NOT EXISTS attempts_touched ON attempts(touched);
       UPDATE attempts SET touched=unixepoch() WHERE touched IS NULL;
       CREATE TABLE IF NOT EXISTS cancelled (id TEXT PRIMARY KEY, expires INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS cancelled_expires ON cancelled(expires);`)
     record = analytics(db)
+    standings = comparisons(db)
     if (!id) db.exec('PRAGMA application_id = ' + applicationId)
     db.exec('COMMIT')
   } catch (error) {
@@ -67,7 +71,7 @@ export function openAttempts(path: string, provision = true) {
     db.close()
     throw error
   }
-  const read = db.prepare('SELECT state, restored FROM attempts WHERE id = ?')
+  const read = db.prepare('SELECT state, restored, ranked FROM attempts WHERE id = ?')
   const save = db.prepare('INSERT INTO attempts (id, state, touched) VALUES (?, ?, unixepoch()) ON CONFLICT(id) DO UPDATE SET state = excluded.state, touched = excluded.touched')
 
   function transaction<T>(work: () => T): T {
@@ -123,7 +127,9 @@ export function openAttempts(path: string, provision = true) {
         if (browser !== undefined && state !== next) {
           db.exec('SAVEPOINT count_turn')
           try {
-            record(browser, { turn, state: next, restored: prior !== state || !!row?.restored, receipt })
+            const restored = prior !== state || !!row?.restored
+            record(browser, { turn, state: next, restored, receipt })
+            if (next.final && !restored) standings.record(id, date, next.final.score.total)
           } catch (error) {
             if (!db.isTransaction) throw error
             db.exec('ROLLBACK TO count_turn')
@@ -134,6 +140,13 @@ export function openAttempts(path: string, provision = true) {
       }
       return next
     })
+  }
+  function comparison(date: string, token: string) {
+    const row = read.get(attemptId(date, token))
+    if (!row) return null
+    const state: Session = JSON.parse(String(row.state))
+    if (state.phase !== 'done' || !state.final) return null
+    return standings.read(date, state.final.score.total, !!row.ranked)
   }
   function submit(input: TurnInput, browser?: string | null, receipt?: string) {
     try {
@@ -173,7 +186,7 @@ export function openAttempts(path: string, provision = true) {
     }
   }
   const visit = (browser: string, receipt?: string) => transaction(() => record(browser, undefined, undefined, receipt))
-  return { play, submit, check, visit, result, close: () => db.close() }
+  return { play, submit, check, visit, result, comparison, close: () => db.close() }
 }
 
 let attempts: ReturnType<typeof openAttempts> | undefined
@@ -220,6 +233,10 @@ export async function visit({ confirm, receipt }: { confirm: boolean; receipt?: 
 
 export function checkResult(input: { date: string; token: string; submission: string; inspect: boolean }) {
   return writeWithRetry(() => database().result(input.date, input.token, input.submission, input.inspect))
+}
+
+export function compareResult(input: { date: string; token: string }) {
+  return database().comparison(input.date, input.token)
 }
 
 export async function playTurn(input: TurnInput): Promise<(Session & { receipt?: string }) | { recovery: true }> {

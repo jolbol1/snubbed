@@ -64,6 +64,7 @@ function HowTo() {
             Choose from the nominees you found. You can change your pick until you open the envelope. A correct pick earns {WINNER_BONUS} points.
           </li>
         </ol>
+        <p>Open the envelope to compare your score with others on the same puzzle. Tied scores share a place.</p>
         <p className="credits">
           A first-party cookie lets us count visitors and daily players. We share counts of selected answers and scores
           with Better Stack. Your search text stays out of analytics. Enable Global Privacy Control or Do Not Track to opt out.

@@ -7,7 +7,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { Game } from '../components/Game'
 import { newSession, type PublicPuzzle, type Session, type Turn } from '../game/rules'
 import { advance } from '../server/attempts.server'
-import { submitTurn } from '../server/api'
+import { getComparison, submitTurn } from '../server/api'
 
 const names = ['Steve Carell', 'Bradley Cooper', 'Benedict Cumberbatch', 'Michael Keaton', 'Eddie Redmayne']
 const puzzle: Omit<PublicPuzzle, 'date'> = {
@@ -20,6 +20,7 @@ const sessions = new Map<string, Session>()
 vi.mock('../server/api', () => ({
   getPuzzle: ({ data }: { data: { date: string } }) => Promise.resolve({ ...puzzle, date: data.date }),
   getArchive: vi.fn(),
+  getComparison: vi.fn(async () => null),
   checkEnvelope: vi.fn(async () => null),
   searchNames: ({ data }: { data: { query: string } }) =>
     Promise.resolve([...names, 'Jake Gyllenhaal', 'Steve Carell Junior'].filter((n) => n.toLowerCase().includes(data.query.toLowerCase())).map((n) => ({ value: n, label: n }))),
@@ -42,13 +43,16 @@ vi.mock('../server/puzzles.server', () => ({
 
 const agent = createAgent()
 let night = 1
+let client: QueryClient
 
 beforeEach(async () => {
   localStorage.clear()
+  vi.mocked(getComparison).mockClear()
+  client = new QueryClient()
   const date = `2026-12-${String(night++).padStart(2, '0')}`
   await act(async () => {
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <Suspense fallback="Loading">
           <Game date={date} today={date} />
         </Suspense>
@@ -101,16 +105,34 @@ test('the ticket, progress and score follow the current puzzle', async () => {
 })
 
 test('a whole night, from first guess to the envelope', async () => {
+  vi.mocked(getComparison).mockResolvedValueOnce({
+    scores: { count: 12, average: 520, rank: { below: 9, tied: 1 } },
+    miss: { name: 'Jake Gyllenhaal', count: 4, shared: false },
+  })
   await guess('Jake Gyllenhaal')
   expect(screen.getByText(/wasn’t nominated/)).toBeTruthy()
   for (const name of names) await guess(name)
   await userEvent.click(screen.getByRole('button', { name: /Pick to win.*Eddie Redmayne/ }))
+  expect(getComparison).not.toHaveBeenCalled()
+  expect(screen.queryByRole('region', { name: 'Puzzle stats' })).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'Open the envelope' }))
   expect(await screen.findByRole('heading', { name: /980 out of 1,000/ })).toBe(document.activeElement)
   expect(screen.queryByRole('combobox')).toBeNull()
+  const stats = within(await screen.findByRole('region', { name: 'Puzzle stats' }))
+  expect(stats.getByRole('heading', { name: 'You beat 75% of other scores' })).toBeTruthy()
+  expect(stats.getByText('Tied for 3rd of 13')).toBeTruthy()
+  expect(stats.getByRole('meter', { name: 'You' }).getAttribute('aria-valuenow')).toBe('980')
+  expect(stats.getByRole('meter', { name: 'Average' }).getAttribute('aria-valuenow')).toBe('520')
+  expect(stats.getByText('Most common miss')).toBeTruthy()
+  expect(stats.getByText('Jake Gyllenhaal')).toBeTruthy()
+  expect(stats.getByText('4 guesses')).toBeTruthy()
+  const entries = agent.snapshot().filter(e => !e.offPage && !['more', 'closed'].includes(e.component))
+  for (const entry of entries) expect(entry.label, entry.component).toBeTruthy()
+  expect(entries.map(e => e.label)).toContain('Copy result')
 })
 
 test('giving up asks first, and staying changes nothing', async () => {
+  vi.mocked(getComparison).mockResolvedValueOnce({ scores: null, miss: null })
   await guess('Bradley Cooper')
   await userEvent.click(screen.getByRole('button', { name: 'Give up' }))
   await userEvent.click(within(await screen.findByRole('alertdialog', { hidden: true })).getByRole('button', { name: 'Stay', hidden: true }))
@@ -120,6 +142,30 @@ test('giving up asks first, and staying changes nothing', async () => {
   await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull())
   await userEvent.click(screen.getByRole('button', { name: 'Open with no pick' }))
   expect(await screen.findByRole('heading', { name: /120 out of 1,000/ })).toBeTruthy()
+  expect(await screen.findByText(/Check back when more scores/)).toBeTruthy()
+  expect(screen.queryByRole('meter')).toBeNull()
+})
+
+test('rankings refresh without changing the result, counting ties as wins or rounding up to 100%', async () => {
+  vi.mocked(getComparison).mockResolvedValueOnce({
+    scores: { count: 5, average: 120, rank: { below: 0, tied: 5 } },
+    miss: { name: 'A guess', count: 3, shared: true },
+  })
+  await guess(names[0])
+  await userEvent.click(screen.getByRole('button', { name: 'Give up' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Leave now', hidden: true }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Open with no pick' }))
+  const stats = within(await screen.findByRole('region', { name: 'Puzzle stats' }))
+  expect(stats.getByText('Tied for 1st of 6')).toBeTruthy()
+  expect(stats.getByText('A common miss')).toBeTruthy()
+  expect(stats.queryByText(/You beat/)).toBeNull()
+  vi.mocked(getComparison).mockResolvedValueOnce({
+    scores: { count: 1200, average: 20, rank: { below: 1195, tied: 5 } }, miss: null,
+  })
+  await act(async () => { await client.invalidateQueries({ queryKey: ['comparison'] }) })
+  expect(await stats.findByText('You beat over 99% of other scores')).toBeTruthy()
+  expect(stats.queryByText('A common miss')).toBeNull()
+  expect(screen.getByRole('heading', { name: '120 out of 1,000' })).toBeTruthy()
 })
 
 test('an unconfirmed agent cannot open the envelope, and a failed attempt leaves the pick editable', async () => {

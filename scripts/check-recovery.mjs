@@ -28,7 +28,7 @@ try {
     const lockless = mode.endsWith('no-locks')
     const counted = !optedOut && !lockless && mode !== 'blocked'
     const recovered = mode === 'overlap' || mode === 'restored'
-    if (db) db.exec('DELETE FROM attempts; DELETE FROM browsers; DELETE FROM counters; DELETE FROM audience; DELETE FROM receipts')
+    if (db) db.exec('DELETE FROM attempts; DELETE FROM browsers; DELETE FROM counters; DELETE FROM audience; DELETE FROM receipts; DELETE FROM puzzle_scores')
     let drop = false
     let blocked = false
     let firstVisit
@@ -75,6 +75,10 @@ try {
       await route.fulfill({ status: res.status, headers, body })
     })
     const page = await context.newPage()
+    if (mode === 'lost') await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'share', { value: undefined })
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text } } })
+    })
     page.setDefaultTimeout(6500)
     try {
       await page.goto(path)
@@ -139,6 +143,13 @@ try {
       await page.getByRole('button', { name: 'Give up' }).click()
       await page.getByRole('button', { name: 'Leave now' }).click()
       await page.locator('.btn-open').waitFor()
+      const stats = page.getByRole('region', { name: 'Puzzle stats' })
+      assert.equal(await stats.count(), 0)
+      if (mode === 'lost') {
+        db.exec(`INSERT INTO puzzle_scores VALUES ('2026-12-11',0,8), ('2026-12-11',1000,2);
+          INSERT INTO counters(day,activity,puzzle,choice,total)
+          VALUES ('2026-12-11','miss','2026-12-11','The West Wing',4)`)
+      }
       if (recovered) {
         // Simulate a restore that lost this session. The browser retains its last acknowledgement.
         db.exec('DELETE FROM attempts')
@@ -161,10 +172,35 @@ try {
         await page.reload()
       }
       await page.locator('.verdict').waitFor()
+      await stats.waitFor()
+      const total = db.prepare('SELECT coalesce(sum(total),0) AS n FROM puzzle_scores').get().n
+      assert.equal(total, Number(!recovered && !optedOut) + (mode === 'lost' ? 10 : 0), mode + ' scored games')
+      if (mode === 'lost') {
+        assert.match(await stats.innerText(), /You beat 80% of other scores/)
+        assert.match(await stats.innerText(), /3rd of 11/)
+        assert.match(await stats.innerText(), /The West Wing/)
+        assert.equal(await stats.getByRole('meter', { name: 'Average' }).getAttribute('aria-valuenow'), '200')
+        await page.getByRole('button', { name: 'Copy result' }).click()
+        await page.getByRole('button', { name: 'Copied' }).waitFor()
+        assert.doesNotMatch(await page.evaluate(() => window.copied), /The West Wing|The Crown|80%/)
+        db.exec("UPDATE puzzle_scores SET total=9 WHERE score=0")
+      } else {
+        assert.equal(await stats.getByRole('meter').count(), 0)
+      }
       if (mode === 'no-locks') await tab.locator('.verdict').waitFor({ timeout: 4000 })
       const score = await page.locator('.verdict h2').innerText()
+      if (mode === 'lost') {
+        blocked = true
+        await page.reload()
+        assert.equal(await page.locator('.verdict h2').innerText(), score)
+        await page.getByRole('button', { name: 'Copy result' }).click()
+        await page.getByRole('button', { name: 'Copied' }).waitFor()
+        assert.equal(await stats.count(), 0)
+        blocked = false
+      }
       await page.reload()
       assert.equal(await page.locator('.verdict h2').innerText(), score)
+      if (mode === 'lost') assert.match(await stats.innerText(), /You beat 82% of other scores/)
       assert.equal(await page.locator('.verdict h2').evaluate(el => el === document.activeElement), false)
       const cookies = (await context.cookies()).filter(c => c.name === '__Host-snubbed-browser')
       assert.equal(cookies.length, Number(counted))

@@ -167,7 +167,7 @@ export function scoreParts(s: Session, p: PublicPuzzle): Score {
   return { nominees, misses, winner, swept, total: s.recordedTotal ?? nominees + misses + winner }
 }
 
-function ordinal(n: number) {
+export function ordinal(n: number) {
   const last = n % 100
   const end = last > 10 && last < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
   return `${n}${end}`

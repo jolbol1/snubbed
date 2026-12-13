@@ -29,12 +29,13 @@ import {
   type PublicPuzzle,
   type Session,
 } from '../game/rules'
-import { pickNominee, restartAttempt, sessionFor } from '../game/session'
+import { pickNominee, restartAttempt, savedToken, sessionFor } from '../game/session'
 import { play, RecoveryError, resumeOpen } from '../game/play'
 import { goToToday } from '../game/today'
 import { puzzleOptions } from '../queries'
 import { puzzlePath } from '../seo'
 import { Icon, PrizeEnvelope, Star } from './art'
+import { Comparison } from './Comparison'
 import { GuessForm } from './GuessForm'
 import { NomineeRow } from './NomineeRow'
 import { Ticket } from './Ticket'
@@ -98,6 +99,7 @@ export function Game({ date, today }: { date: string; today: string }) {
     : null
   const { phase } = session
   const count = foundCount(session)
+  const token = saved.phase === 'done' ? savedToken(date) : undefined
 
   return (
     <main className="game" data-phase={phase} data-typing={(typing && phase === 'playing') || undefined} data-rows={rows}>
@@ -181,6 +183,8 @@ export function Game({ date, today }: { date: string; today: string }) {
           <TopSpot session={saved} revealing={revealing} pending={opening} onOpen={() => move.mutate({ kind: 'open', pick: session.pick })} />
           {phase === 'done' && <Verdict focusScore={!wasFinished} session={session} puzzle={puzzle} isToday={date === today} />}
         </aside>
+
+        {token && saved.final && <Comparison date={date} token={token} score={saved.final.score.total} revealing={revealing} />}
 
         {hasStarted(session) && (
           <div className="extras">

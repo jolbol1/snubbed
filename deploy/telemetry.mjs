@@ -7,7 +7,7 @@ const id = size => randomBytes(size).toString('hex')
 const stamp = ms => String(BigInt(Math.round((performance.timeOrigin + ms) * 1000)) * 1000n)
 const attr = (key, value) => ({ key, value: { stringValue: String(value) } })
 const operations = new Set(['puzzle', 'archive', 'search', 'visit', 'turn.guess', 'turn.hint',
-  'turn.open', 'turn.leave', 'turn', 'result', 'sqlite.write', 'analytics.write'])
+  'turn.open', 'turn.leave', 'turn', 'result', 'comparison', 'sqlite.write', 'analytics.write'])
 
 export function routeName(path) {
   if (path.startsWith('/_serverFn/')) return 'rpc'
