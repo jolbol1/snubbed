@@ -1,34 +1,76 @@
 import { recordVisit } from '../server/api'
 
-let initializing: Promise<void> | undefined
+let initializing: Promise<boolean> | undefined
+let lastDay = ''
+let disabled = false
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+const receipts = new Map<string, number>()
 
-// Only this handshake can set a cookie. A turn never issues or replaces one.
-// Hold the cross-tab lock until the browser has processed Set-Cookie.
-export function startVisit() {
+// Only a lock holder may issue a new cookie. Without locks we can still
+// recognize a returning cookie, but never race to mint two new identities.
+async function register() {
+  const signal = AbortSignal.timeout(4000)
+  const status = await recordVisit({ data: { confirm: !navigator.locks }, signal })
+  const result = status === true ? await recordVisit({ data: { confirm: true }, signal }) : status
+  if (result === 'disabled' || result === 'blocked') stop()
+  return disabled || result === false
+}
+
+function stop() {
+  disabled = true
+  receipts.clear()
+  clearTimeout(retryTimer)
+}
+
+async function initialize() {
+  const day = new Date().toISOString().slice(0, 10)
+  if (disabled || (day === lastDay && !receipts.size)) return true
   if (initializing) return initializing
-  const register = async () => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 4000)
-    try {
-      if (await recordVisit({ signal: controller.signal })) {
-        await recordVisit({ signal: controller.signal })
-      }
-    } finally {
-      clearTimeout(timer)
+  async function run() {
+    if (day !== lastDay) {
+      const ok = navigator.locks
+        ? await navigator.locks.request('snubbed:visit', { signal: AbortSignal.timeout(5000) }, register)
+        : await register()
+      if (!ok) return false
+      lastDay = day
     }
+    for (const [receipt, expires] of receipts) {
+      if (expires > Date.now()) {
+        const status = await recordVisit({ data: { confirm: true, receipt }, signal: AbortSignal.timeout(4000) })
+        if (status === 'blocked' || status === 'disabled') {
+          stop()
+          break
+        }
+      }
+      receipts.delete(receipt)
+    }
+    return true
   }
-  initializing = (navigator.locks ? navigator.locks.request('snubbed:visit', register) : register())
-    .catch(() => {})
-    .finally(() => { initializing = undefined })
+  initializing = run().catch(() => false).finally(() => { initializing = undefined })
   return initializing
 }
 
-// A failed or slow analytics request must never block gameplay indefinitely.
+export async function startVisit(retry = 0) {
+  const ok = await initialize()
+  clearTimeout(retryTimer)
+  if (!ok && retry < 3 && !document.hidden) {
+    retryTimer = setTimeout(() => { void startVisit(retry + 1) }, 2000 * 2 ** retry)
+  }
+  return ok
+}
+
+export function creditPlay(receipt: string) {
+  if (disabled) return
+  receipts.set(receipt, Date.now() + 300000)
+  void startVisit().then(ok => { if (ok && receipts.has(receipt)) void startVisit() })
+}
+
+// A slow analytics handshake must never block a turn indefinitely.
 export async function waitForVisit() {
-  if (!initializing) return
+  if (!import.meta.env.PROD) return
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    await Promise.race([initializing, new Promise(resolve => { timer = setTimeout(resolve, 450) })])
+    await Promise.race([startVisit(), new Promise(resolve => { timer = setTimeout(resolve, 450) })])
   } finally {
     clearTimeout(timer)
   }

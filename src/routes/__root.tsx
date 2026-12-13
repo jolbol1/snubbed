@@ -37,23 +37,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 function Root() {
   useEffect(() => {
     if (!import.meta.env.PROD) return
-    let lastDay = ''
     let timer: number
     const check = () => {
       clearTimeout(timer)
       const now = new Date()
-      const day = now.toISOString().slice(0, 10)
-      if (!document.hidden && day !== lastDay) {
-        lastDay = day
-        void startVisit()
-      }
+      if (!document.hidden) void startVisit()
       timer = window.setTimeout(check, now.setUTCHours(24, 0, 0, 0) - Date.now() + 50)
     }
     check()
     document.addEventListener('visibilitychange', check)
+    window.addEventListener('online', check)
     return () => {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('online', check)
     }
   }, [])
   return (

@@ -20,8 +20,9 @@ const sessions = new Map<string, Session>()
 vi.mock('../server/api', () => ({
   getPuzzle: ({ data }: { data: { date: string } }) => Promise.resolve({ ...puzzle, date: data.date }),
   getArchive: vi.fn(),
+  checkEnvelope: vi.fn(async () => null),
   searchNames: ({ data }: { data: { query: string } }) =>
-    Promise.resolve([...names, 'Jake Gyllenhaal'].filter((n) => n.toLowerCase().includes(data.query.toLowerCase())).map((n) => ({ value: n, label: n }))),
+    Promise.resolve([...names, 'Jake Gyllenhaal', 'Steve Carell Junior'].filter((n) => n.toLowerCase().includes(data.query.toLowerCase())).map((n) => ({ value: n, label: n }))),
   submitTurn: vi.fn(async ({ data }: { data: { date: string; turn: Turn } }) => {
     const prior = sessions.get(data.date) ?? newSession(data.date)
     const state = { ...advance(prior, data.turn), version: (prior.version ?? 0) + 1 }
@@ -153,4 +154,52 @@ test('a failed guess restores the selection and does not charge the player', asy
   expect(screen.getByText(/misses left/).textContent).toBe('10 misses left')
   await userEvent.click(screen.getByRole('button', { name: 'Guess' }))
   expect(await screen.findByText('1 of 5 found')).toBeTruthy()
+})
+
+test('recovery asks in a dialog and cancels or restarts this game only', async () => {
+  await guess(names[0])
+  vi.mocked(submitTurn).mockResolvedValueOnce({ recovery: true }).mockResolvedValueOnce({ recovery: true })
+  await userEvent.click(screen.getByRole('button', { name: 'Give up' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Leave now', hidden: true }))
+  const restart = await screen.findByRole('button', { name: 'Restart this game' })
+  expect(restart.closest('[role=alert]')).toBeNull()
+  await userEvent.click(restart)
+  await userEvent.click(await screen.findByRole('button', { name: 'Cancel', hidden: true }))
+  expect(screen.getByText('1 of 5 found')).toBeTruthy()
+  await userEvent.click(restart)
+  await userEvent.click(await screen.findByRole('button', { name: 'Restart', hidden: true }))
+  expect(await screen.findByText('0 of 5 found')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('Enter submits an exact name with both pending and visible results, but arrow selection only fills the field', async () => {
+  const input = screen.getByRole('combobox') as HTMLInputElement
+  await userEvent.type(input, names[0] + '{Enter}')
+  await screen.findByText('1 of 5 found')
+  await userEvent.type(input, names[1])
+  await screen.findByRole('option', { name: names[1], hidden: true })
+  await userEvent.keyboard('{Enter}')
+  await screen.findByText('2 of 5 found')
+  await userEvent.type(input, 'el')
+  await screen.findByRole('option', { name: names[3], hidden: true })
+  await userEvent.keyboard('{ArrowDown}{Enter}')
+  expect(screen.getByText('2 of 5 found')).toBeTruthy()
+  expect(input.value.length).toBeGreaterThan(2)
+})
+
+test('Enter respects a hovered alternative and does not trap the alternatives to an already guessed name', async () => {
+  const input = screen.getByRole('combobox') as HTMLInputElement
+  const alternative = 'Steve Carell Junior'
+  await userEvent.type(input, names[0])
+  const other = await screen.findByRole('option', { name: alternative, hidden: true })
+  await userEvent.hover(other)
+  await userEvent.keyboard('{Enter}')
+  expect(input.value).toBe(alternative)
+  expect(screen.getByText('0 of 5 found')).toBeTruthy()
+  await userEvent.clear(input)
+  await guess(names[0])
+  await userEvent.type(input, names[0])
+  await screen.findByRole('option', { name: alternative, hidden: true })
+  await userEvent.keyboard('{Enter}')
+  expect(input.value).toBe(alternative)
 })

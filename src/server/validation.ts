@@ -1,7 +1,9 @@
 import { isDate, latestDate, LAUNCH, type HintKey, type Medium, type NomineeType, type Turn } from '../game/rules'
 
+export class InvalidInput extends Error {}
+
 function invalid(): never {
-  throw new Error('Bad input')
+  throw new InvalidInput('Bad input')
 }
 
 function text(value: unknown) {
@@ -49,15 +51,22 @@ export interface TurnInput {
   token: string
   turn: Turn
   version?: number
+  submission?: string
   replay?: Turn[]
 }
 
-export function turnInput(input: TurnInput) {
-  const token = text(input?.token)
+export function uuid(value: unknown) {
+  const token = text(value)
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(token)) invalid()
+  return token
+}
+
+export function turnInput(input: TurnInput) {
+  const token = uuid(input?.token)
   const version = input.version ?? 0
   if (!Number.isInteger(version) || version < 0 || version > 96) return invalid()
-  if (input.replay && (!Array.isArray(input.replay) || input.replay.length !== version)) return invalid()
-  const replay = input.replay?.map(turn => turn.kind === 'open' ? invalid() : action(turn))
-  return { date: validDate(input.date), token, turn: action(input.turn), version, replay }
+  if (input.replay !== undefined && (!Array.isArray(input.replay) || input.replay.length !== version)) return invalid()
+  const replay = input.replay?.map(turn => turn?.kind === 'open' ? invalid() : action(turn))
+  const submission = input.submission === undefined ? undefined : uuid(input.submission)
+  return { date: validDate(input.date), token, turn: action(input.turn), version, replay, submission }
 }

@@ -32,9 +32,10 @@ const write = (key: string, value: unknown) => {
 const sessionKey = (date: string) => `snubbed:game:${date}`
 const RESULTS = 'snubbed:results'
 
-const sessions = new Map<string, Store<Session>>()
+type LocalSession = Session & { pending?: { token: string; submission: string; since: number } }
+const sessions = new Map<string, Store<LocalSession>>()
 
-const load = (date: string): Session => {
+const load = (date: string): LocalSession => {
   const saved = read<Partial<Session>>(sessionKey(date), {})
   if (!Array.isArray(saved.guesses) || !saved.found || !saved.hints) return newSession(date)
   const state = { ...newSession(date), ...saved, date }
@@ -43,7 +44,7 @@ const load = (date: string): Session => {
 }
 
 export function sessionFor(date: string) {
-  if (!sessions.has(date)) sessions.set(date, new Store<Session>(load(date)))
+  if (!sessions.has(date)) sessions.set(date, new Store<LocalSession>(load(date)))
   return sessions.get(date)!
 }
 
@@ -74,14 +75,16 @@ export function attemptToken(date: string) {
   })
 }
 
-function latest(date: string) {
+export function latest(date: string) {
   const stored = load(date)
   const current = sessionFor(date).state
   if (current.phase === 'done') return current
-  return stored.phase === 'done' || (stored.version ?? 0) > (current.version ?? 0) ? stored : current
+  if (stored.phase === 'done' || (stored.version ?? 0) > (current.version ?? 0)) return stored
+  if (stored.version === current.version && stored.pending) return stored
+  return current
 }
 
-function publish(state: Session) {
+function publish(state: LocalSession) {
   write(sessionKey(state.date), state)
   sessionFor(state.date).setState(() => state)
 }
@@ -96,15 +99,40 @@ export function restartAttempt(date: string) {
   })
 }
 
-export function pickNominee(date: string, row: number) {
-  return exclusive(() => publish(togglePick(latest(date), row)))
+function sameAttempt(date: string, token: string) {
+  return (read<{ id?: string }>(`snubbed:attempt:${date}`, {}).id ?? tokens.get(date)) === token
 }
 
-export function saveTurn(next: Session, startedToday: boolean) {
+export function pickNominee(date: string, row: number) {
+  return exclusive(() => {
+    const state = latest(date)
+    if (!state.pending) publish(togglePick(state, row))
+  })
+}
+
+export function beginOpen(date: string, token: string, pick: number | null) {
+  return exclusive(() => {
+    const current = latest(date)
+    if (!sameAttempt(date, token) || current.phase !== 'picking' || current.pending) throw new Error('Game changed')
+    const submission = crypto.randomUUID()
+    publish({ ...current, pick, pending: { token, submission, since: Date.now() } })
+    return submission
+  })
+}
+
+export function clearOpen(date: string, submission: string) {
+  return exclusive(() => {
+    const current = latest(date)
+    if (current.pending?.submission === submission) publish({ ...current, pending: undefined })
+  })
+}
+
+export function saveTurn(next: Session, startedToday: boolean, token?: string) {
   return exclusive(() => {
     const { date } = next
+    if (token && !sameAttempt(date, token)) return
     const current = latest(date)
-    if (current.phase === 'done' || (current.version ?? 0) > (next.version ?? 0)) {
+    if (current.phase === 'done' || (next.phase !== 'done' && (current.pending || (current.version ?? 0) > (next.version ?? 0)))) {
       sessionFor(date).setState(() => current)
       return
     }

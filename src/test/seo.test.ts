@@ -22,7 +22,7 @@ test('dated preview metadata points to the original game without revealing its a
   const head = pageHead(publicPuzzle(date))
   const text = JSON.stringify(head)
   expect(head.links).toContainEqual({ rel: 'canonical', href: origin + '/play/' + date })
-  expect(head.meta).toContainEqual({ property: 'og:image', content: origin + '/og/' + date + '.jpg' })
+  expect(head.meta).toContainEqual({ property: 'og:image', content: origin + '/og/' + date + '.jpg?v=2' })
   expect(text).toContain('Best Drama Series')
   for (const entry of puzzleFor(date).nominees) expect(text).not.toContain(entry.name)
 })

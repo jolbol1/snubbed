@@ -98,3 +98,10 @@ test('any mix of hints reads as a sentence', () => {
   expect(hintLine({ work: 'Lincoln' }, 'director', 'film')).toBe('For Lincoln')
   expect(hintLine({ letters: 'L_____' }, 'work', 'film')).toBe('')
 })
+
+test('last-letter hints keep their original price for people and titles', () => {
+  for (const type of ['actor', 'work'] as const) {
+    expect(hintCost(type, 'ending', 5)).toBe(25)
+    expect(hintCost(type, 'ending', 6)).toBe(20)
+  }
+})

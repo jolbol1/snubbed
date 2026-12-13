@@ -22,7 +22,7 @@ export function pageHead(page: 'home' | 'archive' | PublicPuzzle) {
     : archive ? 'Game archive | Snubbed film and TV trivia' : 'Snubbed | Daily film and TV awards trivia'
   const description = puzzle ? `${challenge(puzzle)} Play ${puzzleTitle(puzzle)} in Snubbed #${puzzle.number}. You have 10 misses to complete the ballot.`
     : archive ? 'Catch up on past Snubbed games. Choose an Oscars, Golden Globes or Emmys category, find the nominees and call the winner.' : gameDescription
-  const image = origin + '/og/' + (puzzle?.date ?? page) + '.jpg'
+  const image = origin + '/og/' + (puzzle?.date ?? page) + '.jpg?v=2'
   const alt = puzzle ? `Snubbed ticket #${puzzle.number} for ${puzzleTitle(puzzle)}. ${challenge(puzzle)}`
     : archive ? 'Snubbed game archive ticket' : 'Snubbed, the daily awards game. Name the nominees. Pick the winner.'
   const graph = {

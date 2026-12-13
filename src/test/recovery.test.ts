@@ -73,3 +73,66 @@ test('a held database lock yields to timers and a counter failure does not lose 
     rmSync(dir, { recursive: true })
   }
 })
+
+test('an uncommitted envelope is cancelled before another pick is accepted', () => {
+  const server = openAttempts(':memory:')
+  const token = randomUUID()
+  const submission = randomUUID()
+  try {
+    server.play(date, token, guess)
+    server.play(date, token, leave)
+    expect(server.result(date, token, submission)).toBeNull()
+    expect(() => server.submit({ date, token, submission, turn: open })).toThrow('Cancelled')
+    const done = server.submit({ date, token, submission: randomUUID(), turn: open })
+    expect(server.result(date, token, submission)).toEqual(done)
+  } finally { server.close() }
+})
+
+test('production readiness refuses missing or unrelated stores and actually writes without leaving a row', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'snubbed-health-'))
+  const path = join(dir, 'game.sqlite')
+  try {
+    expect(() => openAttempts(path, false)).toThrow('Missing game database')
+    const db = new DatabaseSync(path)
+    try {
+      db.exec('CREATE TABLE other (id INTEGER)')
+      expect(() => openAttempts(path, false)).toThrow()
+      openAttempts(path).close()
+      const game = openAttempts(path, false)
+      try {
+        game.check()
+        expect(db.prepare('SELECT * FROM attempts').all()).toEqual([])
+        for (const [table, field] of [['attempts', 'touched'], ['browsers', 'visited']]) {
+          const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT id FROM ${table} WHERE ${field} < ? LIMIT 250`).all(2)
+          expect(String(plan[0].detail)).toContain(`${table}_${field}`)
+        }
+        db.exec("CREATE TRIGGER busy BEFORE INSERT ON attempts BEGIN SELECT RAISE(ABORT, 'full'); END")
+        expect(() => game.check()).toThrow('full')
+        db.exec('DROP TRIGGER busy')
+        game.check()
+        db.exec('PRAGMA application_id=10')
+        expect(() => game.check()).toThrow('Database changed')
+      } finally { game.close() }
+    } finally { db.close() }
+  } finally { rmSync(dir, { recursive: true }) }
+})
+
+test.each([0, 1, 2])('a restored prefix of %i moves never records a normal finish or duplicates a start', prefix => {
+  const dir = mkdtempSync(join(tmpdir(), 'snubbed-count-'))
+  const path = join(dir, 'game.sqlite')
+  const game = openAttempts(path)
+  const db = new DatabaseSync(path)
+  const token = randomUUID()
+  try {
+    const replay = [hint, guess, leave]
+    for (const turn of replay.slice(0, prefix)) game.play(date, token, turn, 'browser')
+    db.exec('UPDATE counters SET pending=0')
+    const input = { date, token, replay, version: 3, turn: open }
+    game.submit(input, 'browser')
+    game.submit(input, 'browser')
+    const total = (action: string) => db.prepare('SELECT total FROM counters WHERE activity=?').get(action)?.total
+    expect(total('starts')).toBe(prefix ? 1 : undefined)
+    expect(total('finishes')).toBeUndefined()
+    expect(total('recovered_finishes')).toBe(1)
+  } finally { game.close(); db.close(); rmSync(dir, { recursive: true }) }
+})

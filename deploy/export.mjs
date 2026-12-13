@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 
@@ -42,6 +43,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { SNUBBED_DB, BETTER_STACK_HOST, BETTER_STACK_TOKEN, SNUBBED_CHANNEL } = process.env
   if (!/^[a-z0-9.-]+\.betterstackdata\.com$/.test(BETTER_STACK_HOST) || !BETTER_STACK_TOKEN || !SNUBBED_DB ||
       !['live', 'check'].includes(SNUBBED_CHANNEL)) throw new Error('Missing analytics configuration')
+  if (!statSync(SNUBBED_DB).size) throw new Error('Missing game database')
   const db = new DatabaseSync(SNUBBED_DB)
   try {
     const report = await publish(db, async rows => {

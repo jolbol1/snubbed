@@ -331,6 +331,9 @@ nav > a[aria-current], nav > a:hover, .nav-link:hover, .btn-quiet:hover {
   gap: 12px;
 }
 .btn:active, .row-btn:active { transform: translateY(1px); }
+.recovery, .manual-copy { display: grid; gap: 12px; margin-top: 12px; }
+.recovery .btn { justify-self: start; }
+.manual-copy textarea { width: 100%; min-width: 0; font: inherit; font-size: 16px; padding: 8px; color: inherit; }
 .last-guess, .problem { font-size: 15px; font-weight: 600; color: var(--dark-red); }
 .last-guess { min-height: clamp(30px, 4.1svh, 46px); display: flex; align-items: center; }
 .last-guess [data-hit="true"] { color: #216141; }
@@ -539,7 +542,7 @@ nav > a[aria-current], nav > a:hover, .nav-link:hover, .btn-quiet:hover {
   nav { gap: 16px; }
   nav > a, .nav-link { font-size: 14px; min-width: 32px; justify-content: center; }
   .help span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-  .help { font-size: 18px; margin-right: -4px; }
+  .nav-link.help { min-width: 44px; justify-content: center; font-size: 18px; margin-right: -6px; }
   .ticket { border-radius: 9px; box-shadow: 0 2px 0 var(--ink); display: block; }
   .billing { min-height: clamp(128px, 17.6svh, 172px); border-radius: 8px; }
   .billing-copy { width: 74%; padding: 14px 0 14px 4.5cqw; }

@@ -110,7 +110,7 @@ export function NomineeRow({
             {left.map((key) => (
               <PopoverClose key={key} className="hint-btn" disabled={pending} onClick={() => { restoring.current = true; onHint(key) }}>
                 <span>{hintLabel(key, puzzle.type, puzzle.medium)}</span>{' '}
-                <b>−{Math.min(points, hintCost(puzzle.type, key, puzzle.rows.length))}</b>
+                <b>{points ? `−${Math.min(points, hintCost(puzzle.type, key, puzzle.rows.length))}` : 'Free'}</b>
               </PopoverClose>
             ))}
           </PopoverContent>
@@ -118,14 +118,7 @@ export function NomineeRow({
       )}
       {found && !done && (
         <Toggle aria-label={`Pick to win: ${found.name}`} disabled={pending} className="row-btn pick" pressed={session.pick === index} onPressedChange={onPick}>
-          <Star /> {session.pick === index ? (
-            'Your pick'
-          ) : (
-            <span>
-              Pick <span className="pick-more">to win</span>
-            </span>
-          )}
-          <span className="sr-only">: {found.name}</span>
+          <Star /> <span>Pick <span className="pick-more">to win</span></span>
         </Toggle>
       )}
     </li>

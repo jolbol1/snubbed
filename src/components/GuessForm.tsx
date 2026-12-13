@@ -38,6 +38,7 @@ export function GuessForm({
 }) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
+  const highlighted = useRef<string | null>(null)
   const queued = useRef<string | null>(null)
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -49,13 +50,14 @@ export function GuessForm({
   const waiting = !short && (fold(debounced) !== normalized || search.isFetching)
   const matches = !short && !waiting ? search.data ?? [] : []
   const names = matches.filter((n) => !guessed.includes(n.value))
+  const exact = names.filter(n => fold(n.label) === normalized)
   for (const n of names) labels.set(n.value, n.label)
   const label = `Guess ${askFor(puzzle)}`
   const placeholder = puzzle.type === 'work'
     ? puzzle.medium === 'tv' ? 'Enter a show title…' : 'Enter a film title…'
     : puzzle.type === 'song' ? 'Enter a song title…' : 'Name a nominee…'
 
-  const submit = () => {
+  const submit = (exactOnly = false) => {
     if (pending) return
     if (waiting && !picked) {
       queued.current = query
@@ -64,8 +66,7 @@ export function GuessForm({
     }
     queued.current = null
     // A name typed out in full counts without choosing it from the list.
-    const named = matches.filter((n) => fold(n.label) === normalized)
-    const candidates = named.length ? named : names
+    const candidates = exact.length || exactOnly || matches.some(n => fold(n.label) === normalized) ? exact : names
     const id = picked ?? (candidates.length === 1 ? candidates[0].value : null)
     if (short || !id || guessed.includes(id)) {
       if (search.isError) search.refetch()
@@ -79,6 +80,7 @@ export function GuessForm({
       setQuery(labels.get(id) ?? '')
       setPicked(id)
     })
+    highlighted.current = null
     setOpen(false)
     setPicked(null)
     setQuery('')
@@ -87,19 +89,22 @@ export function GuessForm({
   useEffect(() => {
     if (queued.current === null) return
     if (pending || queued.current !== query || search.isError) queued.current = null
-    else if (!waiting) submit()
+    else if (!waiting) submit(true)
   })
 
   return (
     <form
       className="guess"
       onFocus={() => onTyping(true)}
+      onCompositionStart={() => { queued.current = null }}
       onKeyDownCapture={event => {
-        if (event.key !== 'Enter' || event.target !== input.current || event.nativeEvent.isComposing || !waiting) return
-        // Combobox normally handles Enter, but there is no active option yet.
+        if (event.target !== input.current || event.nativeEvent.isComposing) return
+        if (['ArrowDown', 'ArrowUp', 'Escape'].includes(event.key)) queued.current = null
+        if (event.key !== 'Enter') return
+        if (!waiting && (exact.length !== 1 || (open && highlighted.current && highlighted.current !== exact[0].value))) return
         event.preventDefault()
         event.stopPropagation()
-        submit()
+        submit(true)
       }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) queued.current = null
@@ -115,6 +120,7 @@ export function GuessForm({
         status={waiting ? 'loading' : !short && search.isError ? 'error' : 'idle'}
         filter={false}
         autoHighlight
+        onHighlight={value => { highlighted.current = value }}
         value={picked}
         onValueChange={(next) => setPicked(next as string | null)}
         open={open}
@@ -132,9 +138,7 @@ export function GuessForm({
         <ComboboxLabel className="sr-only">{label}</ComboboxLabel>
         <div className="search">
           <Icon name="search" />
-          <ComboboxInput ref={input} onKeyDown={(event) => {
-            if (event.key === 'Escape') queued.current = null
-          }} className="guess-input" placeholder={placeholder} autoComplete="off" autoCorrect="off" autoCapitalize="off" enterKeyHint="go" maxLength={80} spellCheck={false} />
+          <ComboboxInput ref={input} className="guess-input" placeholder={placeholder} autoComplete="off" autoCorrect="off" autoCapitalize="off" enterKeyHint="go" maxLength={80} spellCheck={false} />
         </div>
         <ComboboxContent className="guess-list">
           <ComboboxEmpty>

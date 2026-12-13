@@ -67,9 +67,9 @@ export function rowValue(rows: number, row: number) {
 }
 
 const SHARES: Record<NomineeType, Partial<Record<HintKey, number>>> = {
-  actor: { genre: 0.1, director: 0.2, creator: 0.2, costar: 0.2, role: 0.3, letters: 0.4, work: 0.6 },
+  actor: { ending: 0.2, genre: 0.1, director: 0.2, creator: 0.2, costar: 0.2, role: 0.3, letters: 0.4, work: 0.6 },
   director: { genre: 0.1, costar: 0.4, letters: 0.4, work: 0.6 },
-  work: { genre: 0.1, director: 0.3, creator: 0.3, costar: 0.4, letters: 0.5 },
+  work: { ending: 0.2, genre: 0.1, director: 0.3, creator: 0.3, costar: 0.4, letters: 0.5 },
   song: { genre: 0.1, director: 0.2, letters: 0.4, work: 0.5 },
 }
 

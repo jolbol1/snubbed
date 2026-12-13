@@ -7,7 +7,7 @@ const id = size => randomBytes(size).toString('hex')
 const stamp = ms => String(BigInt(Math.round((performance.timeOrigin + ms) * 1000)) * 1000n)
 const attr = (key, value) => ({ key, value: { stringValue: String(value) } })
 const operations = new Set(['puzzle', 'archive', 'search', 'visit', 'turn.guess', 'turn.hint',
-  'turn.open', 'turn.leave', 'sqlite.write', 'analytics.write'])
+  'turn.open', 'turn.leave', 'turn', 'result', 'sqlite.write', 'analytics.write'])
 
 export function routeName(path) {
   if (path.startsWith('/_serverFn/')) return 'rpc'
@@ -17,54 +17,102 @@ export function routeName(path) {
 }
 
 // No URLs, headers, request bodies, user identifiers, exception text or SQL.
-export function instrument(fetchApp) {
-  const { SNUBBED_OTEL_HOST: host, SNUBBED_OTEL_TOKEN: token } = process.env
-  if (!host || !token) return fetchApp
+export function instrument(fetchApp, { env = process.env, send = fetch, now = Date.now } = {}) {
+  const { SNUBBED_OTEL_HOST: host, SNUBBED_OTEL_TOKEN: token } = env
+  if (!host || !token) return Object.assign(request => fetchApp(request), { close: async () => {} })
   if (!/^[a-z0-9.-]+\.betterstackdata\.com$/.test(host)) throw new Error('Invalid telemetry host')
   const context = new AsyncLocalStorage()
-  channel('snubbed.operation').subscribe(event => {
+  const events = channel('snubbed.operation')
+  const collect = event => {
     const active = context.getStore()
     if (!active || !operations.has(event.name)) return
     if (active.name === 'rpc') active.name = event.name
-    active.events.push({ ...event, end: performance.now() })
-  })
+    if (event.ms != null || event.failed) active.events.push({ ...event, end: performance.now() })
+  }
+  events.subscribe(collect)
   const loop = monitorEventLoopDelay({ resolution: 20 })
   loop.enable()
   let spans = []
   const totals = new Map()
 
-  async function post(path, data) {
-    const response = await fetch('https://' + host + path, {
-      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(data), redirect: 'error', signal: AbortSignal.timeout(5000),
-    })
-    await response.body?.cancel()
-    if (!response.ok) throw new Error(String(response.status))
+  const backlog = []
+  let bytes = 0
+  let dropped = 0
+  let inFlight
+
+  function drop(item) {
+    bytes -= item.size
+    dropped++
+    console.warn('Telemetry batch dropped', item.path === '/' ? 'logs' : 'spans', dropped)
   }
 
-  async function flush() {
+  function enqueue(path, data) {
+    const body = JSON.stringify(data)
+    const size = Buffer.byteLength(body)
+    backlog.push({ path, body, size, created: now(), due: now(), attempts: 0 })
+    bytes += size
+    while (backlog.length > 24 || bytes > 4 * 1024 * 1024) drop(backlog.shift())
+  }
+
+  async function deliver(item) {
+    if (now() - item.created > 180000) return drop(item)
+    try {
+      const response = await send('https://' + host + item.path, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: item.body, redirect: 'error', signal: AbortSignal.timeout(5000),
+      })
+      await response.body?.cancel()
+      if (!response.ok) throw new Error(String(response.status))
+      bytes -= item.size
+    } catch (error) {
+      console.warn('Telemetry delivery failed', item.path === '/' ? 'logs' : 'spans',
+        /^\d{3}$/.test(error?.message) ? error.message : 'transport')
+      if (++item.attempts >= 6) return drop(item)
+      item.due = now() + Math.min(60000, 10000 * 2 ** (item.attempts - 1))
+      backlog.push(item)
+    }
+  }
+
+  function collectBatch() {
+    const lag = Math.round(loop.max / 1e6)
+    loop.reset()
     if (!totals.size) return
     const batch = spans
     spans = []
     const logs = [...totals.values()].map(row => ({
-      ...row, message: 'Snubbed ' + row.operation, event_loop_ms: Math.round(loop.max / 1e6),
+      ...row, message: 'Snubbed ' + row.operation, event_loop_ms: lag, dropped_batches: dropped,
     }))
-    loop.reset()
     totals.clear()
-    const sends = [post('/', logs)]
-    if (batch.length) sends.push(post('/v1/traces', { resourceSpans: [{
+    enqueue('/', logs)
+    if (batch.length) enqueue('/v1/traces', { resourceSpans: [{
       resource: { attributes: [attr('service.name', 'snubbed')] },
       scopeSpans: [{ scope: { name: 'snubbed' }, spans: batch }],
-    }] }))
-    const responses = await Promise.allSettled(sends)
-    responses.forEach((r, i) => {
-      if (r.status === 'rejected') console.warn('Telemetry delivery failed', i ? 'spans' : 'logs',
-        /^\d{3}$/.test(r.reason?.message) ? r.reason.message : 'transport')
-    })
+    }] })
   }
-  setInterval(flush, 10000).unref()
 
-  return async request => {
+  async function flush(force = false) {
+    if (inFlight) await inFlight
+    collectBatch()
+    const due = []
+    for (let i = backlog.length - 1; i >= 0; i--) {
+      if (force || backlog[i].due <= now()) due.push(...backlog.splice(i, 1))
+    }
+    inFlight = Promise.all(due.reverse().map(deliver))
+    await inFlight
+  }
+  const timer = setInterval(flush, 10000)
+  timer.unref()
+  async function close() {
+    clearInterval(timer)
+    events.unsubscribe(collect)
+    await flush(true)
+    if (backlog.length) await flush(true)
+    for (const item of backlog.splice(0)) drop(item)
+    loop.disable()
+    context.disable()
+  }
+
+  async function handle(request) {
     const active = { name: routeName(new URL(request.url).pathname), events: [] }
     const start = performance.now()
     let code = 500
@@ -87,24 +135,28 @@ export function instrument(fetchApp) {
       row.duration_ms += duration
       row.max_ms = Math.max(row.max_ms, duration)
       for (const event of active.events) {
-        row.sqlite_ms += Math.round(event.ms ?? 0)
+        if (event.name === 'sqlite.write') row.sqlite_ms += Math.round(event.ms ?? 0)
         row.busy_retries += event.busy ?? 0
       }
       totals.set(key, row)
-      if (failed) console.warn(JSON.stringify({ operation: name, status, duration }))
+      const incident = active.events.find(e => e.incident)?.incident
+      if (failed) console.warn(JSON.stringify({ operation: name, status, duration, incident }))
       if (spans.length < 512 && (failed || duration >= 1000 || name === 'health' || Math.random() < 0.1)) {
         const traceId = id(16)
         const spanId = id(8)
         spans.push({ traceId, spanId, name: 'snubbed.' + name, kind: 2,
           startTimeUnixNano: stamp(start), endTimeUnixNano: stamp(end),
-          attributes: [attr('http.response.status_code', code)], status: { code: failed ? 2 : 1 } })
+          attributes: [attr('http.response.status_code', code), ...(incident ? [attr('incident', incident)] : [])], status: { code: failed ? 2 : 1 } })
         for (const event of active.events) {
-          const from = event.ms == null ? event.end : event.end - event.ms
+          if (spans.length >= 512) break
+          if (event.name === name && !['puzzle', 'archive', 'search'].includes(name)) continue
+          const from = event.end - (event.ms ?? 0)
           spans.push({ traceId, spanId: id(8), parentSpanId: spanId, name: event.name, kind: 1,
-            startTimeUnixNano: stamp(Math.max(start, from)), endTimeUnixNano: stamp(event.ms == null ? end : event.end),
-            attributes: [attr('busy_retries', event.busy ?? 0)], status: { code: event.failed ? 2 : 1 } })
+            startTimeUnixNano: stamp(Math.max(start, from)), endTimeUnixNano: stamp(event.end),
+            attributes: event.busy == null ? [] : [attr('busy_retries', event.busy)], status: { code: event.failed ? 2 : 1 } })
         }
       }
     }
   }
+  return Object.assign(handle, { flush, close })
 }

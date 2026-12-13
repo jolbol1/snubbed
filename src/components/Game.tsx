@@ -30,7 +30,7 @@ import {
   type Session,
 } from '../game/rules'
 import { pickNominee, restartAttempt, sessionFor } from '../game/session'
-import { play, RecoveryError } from '../game/play'
+import { play, RecoveryError, resumeOpen } from '../game/play'
 import { goToToday } from '../game/today'
 import { puzzleOptions } from '../queries'
 import { puzzlePath } from '../seo'
@@ -70,11 +70,23 @@ export function Game({ date, today }: { date: string; today: string }) {
   }
 
   const move = useMutation({
+    networkMode: 'always',
     mutationFn: (turn: Turn) => play(date, turn),
     onMutate: (turn) => setAnimate(turn.kind === 'open' && !matchMedia('(prefers-reduced-motion: reduce)').matches),
     onError: () => setAnimate(false),
   })
-  const opening = revealing || (move.isPending && move.variables.kind === 'open')
+  const resume = useMutation({ mutationFn: (_id: string) => resumeOpen(date), networkMode: 'always' })
+  const pending = saved.pending?.submission
+  const checking = pending && !move.isPending
+  useEffect(() => {
+    if (!checking || pending === resume.variables) return
+    // A second tab without Web Locks has to let the original request finish first.
+    const wait = navigator.locks || move.isError ? 0 : Math.max(0, (saved.pending?.since ?? 0) + 30000 - Date.now())
+    const timer = setTimeout(() => resume.mutate(pending), wait)
+    return () => clearTimeout(timer)
+  }, [checking, pending, resume.variables, resume.mutate, move.isError, saved.pending?.since])
+  const progress = checking ? 'Checking your result…' : revealing ? 'The envelope is open.' : 'Opening the envelope…'
+  const opening = !!pending || revealing || (move.isPending && move.variables.kind === 'open')
   const hint = move.isSuccess && move.variables.kind === 'hint' && session.phase === 'playing' ? move.variables : null
   const value = hint && session.hints[`${hint.row}:${hint.key}`]
   const winner = saved.answers?.find((a) => a.winner)?.name
@@ -102,21 +114,38 @@ export function Game({ date, today }: { date: string; today: string }) {
             </>
           )}
           {phase === 'picking' && !opening && <Picking session={session} rows={rows} />}
-          {opening && <p className="opening">{revealing ? 'The envelope is open.' : 'Opening the envelope…'}</p>}
-          {move.isError && phase !== 'done' && (
+          {checking && resume.isError ? (
+            <div className="recovery">
+              <p className="problem" role="alert">We couldn’t check your result. Your progress is saved.</p>
+              <Button className="btn" onClick={() => resume.mutate(pending)}>Check result</Button>
+            </div>
+          ) : opening && <p className="opening">{progress}</p>}
+          {move.isError && !pending && phase !== 'done' && (
             move.error instanceof RecoveryError ? (
-              <div className="problem" role="alert">
-                We couldn’t restore this game. Your other scores are safe.
-                <Button className="btn" data-agent-confirm="Clears progress for this game" onClick={async () => {
-                  if (!window.confirm('Start this game again? This will clear only this game’s progress.')) return
+              <div className="recovery">
+                <p className="problem" role="alert">We couldn’t restore this game. Your other scores are safe.</p>
+                <AlertDialog onOpenChange={async (open, details) => {
+                  if (open || details.returnValue !== 'confirm') return
                   await restartAttempt(date)
                   move.reset()
-                }}>Restart this game</Button>
+                  requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.guess-input')?.focus())
+                }}>
+                  <AlertDialogTrigger className="btn">Restart this game</AlertDialogTrigger>
+                  <AlertDialogBackdrop />
+                  <AlertDialogContent className="dialog">
+                    <AlertDialogTitle>Restart this game?</AlertDialogTitle>
+                    <AlertDialogDescription>This clears only this game’s progress. Your other scores will stay saved.</AlertDialogDescription>
+                    <div className="dialog-actions">
+                      <AlertDialogClose className="btn">Cancel</AlertDialogClose>
+                      <AlertDialogClose className="btn btn-main" value="confirm" data-agent-confirm="Clears progress for this game">Restart</AlertDialogClose>
+                    </div>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             ) : <p className="problem" role="alert">That didn’t go through. Check your connection and try again.</p>
           )}
           <p className="sr-only" role="status">
-            {revealing && winner ? `The winner is ${winner}` : announcement}
+            {revealing && winner ? `The winner is ${winner}` : opening && !resume.isError ? progress : announcement}
           </p>
         </div>
 
@@ -136,7 +165,7 @@ export function Game({ date, today }: { date: string; today: string }) {
                 row={row}
                 puzzle={puzzle}
                 session={session}
-                pending={move.isPending || revealing}
+                pending={move.isPending || opening}
                 onHint={(key) => move.mutate({ kind: 'hint', row: i, key })}
                 onPick={() => pickNominee(date, i)}
               />
@@ -282,18 +311,21 @@ const onPhone = () => typeof navigator.share === 'function' && matchMedia('(poin
 
 function Verdict({ session, puzzle, isToday, focusScore }: { focusScore: boolean; session: Session; puzzle: PublicPuzzle; isToday: boolean }) {
   const parts = scoreParts(session, puzzle)
-  const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle')
+  const [copied, setCopied] = useState<'idle' | 'done' | 'copy' | 'manual'>('idle')
+  const native = copied === 'idle' && onPhone()
+  const url = location.origin + puzzlePath(session.date)
+  const text = shareText(session, puzzle)
+  const result = text + '\n' + url
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (focusScore) heading.current?.focus() }, [focusScore])
   const share = async () => {
-    const url = location.origin + puzzlePath(session.date)
-    const text = shareText(session, puzzle)
     try {
-      if (onPhone()) return await navigator.share({ text, url })
-      await navigator.clipboard.writeText(text + '\n' + url)
+      if (native) return await navigator.share({ text, url })
+      await navigator.clipboard.writeText(result)
       setCopied('done')
     } catch (error) {
-      if ((error as Error).name !== 'AbortError') setCopied('failed')
+      if (native && (error as Error)?.name === 'AbortError') return
+      setCopied(native ? 'copy' : 'manual')
     }
   }
   return (
@@ -321,13 +353,22 @@ function Verdict({ session, puzzle, isToday, focusScore }: { focusScore: boolean
       <div className="verdict-actions">
         <Button className="btn btn-main" onClick={share}>
           <Icon name={copied === 'done' ? 'check' : 'copy'} />
-          {copied === 'done' ? 'Copied' : onPhone() ? 'Share result' : 'Copy result'}
+          {copied === 'done' ? 'Copied' : native ? 'Share result' : 'Copy result'}
         </Button>
         <Link className="btn" to="/archive">
           Play another game
         </Link>
       </div>
-      {copied === 'failed' && <p role="alert">Your browser blocked sharing.</p>}
+      <div role="status">
+        {copied === 'copy' && <p>Sharing didn’t work. You can copy the result instead.</p>}
+        {copied === 'manual' && <p id="copy-help">Select and copy your result</p>}
+        {copied === 'done' && <span className="sr-only">Result copied</span>}
+      </div>
+      {copied === 'manual' && (
+        <div className="manual-copy">
+          <textarea aria-labelledby="copy-help" rows={5} value={result} readOnly onFocus={event => event.target.select()} />
+        </div>
+      )}
       {isToday ? <p>The next ceremony starts at midnight.</p> : <p><Link to="/" onClick={goToToday}>Play today’s game</Link></p>}
     </div>
   )

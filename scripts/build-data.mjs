@@ -510,12 +510,11 @@ for (const p of puzzles) {
 }
 const dump = (m) => [...m].map(([id, name]) => ({ id, name })).sort((a, b) => (a.name < b.name ? -1 : 1))
 const pools = { people: dump(people), works: dump(works).map((w) => ({ ...w, on: [...mediums.get(w.id)].sort() })), songs: dump(songs) }
-const outputs = [
-  [OUT + 'pools.json', JSON.stringify(pools)],
-  [OUT + 'puzzles.json', JSON.stringify(puzzles)],
-  [file, JSON.stringify(release.map(([id]) => id))],
-]
+const order = release.map(([id]) => id)
+const outputs = []
 if (release.length !== locked.length) outputs.push([lockFile, '[\n' + release.map((row) => '  ' + JSON.stringify(row)).join(',\n') + '\n]\n'])
+// An interrupted append may leave the old local schedule behind the lock, never ahead of it.
+outputs.push([file, JSON.stringify(order)], [OUT + 'catalog.json', JSON.stringify({ puzzles, pools, schedule: order })])
 publishFiles(outputs)
 
 const tally = {}

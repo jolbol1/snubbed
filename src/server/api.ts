@@ -1,22 +1,32 @@
 import { createServerFn } from '@tanstack/react-start'
-import { playTurn, visit } from './attempts.server'
+import { operation, validate } from './operation.server'
+import { playTurn, visit, checkResult } from './attempts.server'
 import { archive, publicPuzzle, searchPool } from './puzzles.server'
-import { searchInput, turnInput, validDate } from './validation'
+import { searchInput, turnInput, validDate, uuid } from './validation'
 
 export const getPuzzle = createServerFn({ method: 'GET' })
-  .validator((input: { date: string }) => ({ date: validDate(input?.date) }))
-  .handler(({ data }) => publicPuzzle(data.date))
+  .validator(validate('puzzle', (input: { date: string }) => ({ date: validDate(input?.date) })))
+  .handler(({ data }) => operation('puzzle', () => publicPuzzle(data.date)))
 
 export const searchNames = createServerFn({ method: 'GET' })
-  .validator(searchInput)
-  .handler(({ data }) => searchPool(data.type, data.medium, data.query))
+  .validator(validate('search', searchInput))
+  .handler(({ data }) => operation('search', () => searchPool(data.type, data.medium, data.query)))
 
 export const submitTurn = createServerFn({ method: 'POST' })
-  .validator(turnInput)
-  .handler(({ data }) => playTurn(data))
+  .validator(validate('turn', turnInput))
+  .handler(({ data }) => operation('turn.' + data.turn.kind, () => playTurn(data)))
 
-export const recordVisit = createServerFn({ method: 'POST' }).handler(() => visit())
+export const checkEnvelope = createServerFn({ method: 'POST' })
+  .validator(validate('result', (input: { date: string; token: string; submission: string }) =>
+    ({ date: validDate(input?.date), token: uuid(input?.token), submission: uuid(input?.submission) })))
+  .handler(({ data }) => operation('result', () => checkResult(data)))
+
+export const recordVisit = createServerFn({ method: 'POST' })
+  .validator(validate('visit', (input?: { confirm?: boolean; receipt?: string }) => ({
+    confirm: input?.confirm === true, receipt: input?.receipt === undefined ? undefined : uuid(input.receipt),
+  })))
+  .handler(({ data }) => operation('visit', () => visit(data)))
 
 export const getArchive = createServerFn({ method: 'GET' })
-  .validator((input: { until: string }) => ({ until: validDate(input?.until) }))
-  .handler(({ data }) => archive(data.until))
+  .validator(validate('archive', (input: { until: string }) => ({ until: validDate(input?.until) })))
+  .handler(({ data }) => operation('archive', () => archive(data.until)))

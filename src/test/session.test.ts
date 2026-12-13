@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { goToToday, useCalendarDay, useToday } from '../game/today'
 import { newSession, scoreParts, spokenHint, type PublicPuzzle, type Session } from '../game/rules'
-import { resultsStore, saveTurn, sessionFor } from '../game/session'
+import { attemptToken, beginOpen, restartAttempt, resultsStore, saveTurn, sessionFor } from '../game/session'
 import { play } from '../game/play'
 import { submitTurn } from '../server/api'
 
@@ -96,4 +96,23 @@ test('old progress replays hints and guesses once before a new turn', async () =
 test('spoken titles count letters across apostrophes, hyphens and ellipses', () => {
   expect(spokenHint('letters', "…A__ B_'_ C_-___")).toBe('A, 3 letters, B, 3 letters, C, 5 letters')
   expect(spokenHint('letters', 'A. B.')).toBe('A. B.')
+})
+
+test('a late turn from a restarted attempt cannot replace the fresh game', async () => {
+  const date = '2026-12-10'
+  clear()
+  const old = await attemptToken(date)
+  await restartAttempt(date)
+  await saveTurn({ ...newSession(date), version: 9, phase: 'picking' }, true, old)
+  expect(sessionFor(date).state).toEqual(newSession(date))
+})
+
+test('the immutable answer wins over a higher version of an unfinished browser save', async () => {
+  const date = '2026-12-06'
+  const token = await attemptToken(date)
+  await saveTurn({ ...newSession(date), phase: 'picking', version: 10 }, false, token)
+  await beginOpen(date, token, null)
+  await saveTurn({ ...newSession(date), phase: 'done', version: 3 }, false, token)
+  expect(sessionFor(date).state.phase).toBe('done')
+  expect(sessionFor(date).state.pending).toBeUndefined()
 })

@@ -178,11 +178,14 @@ export async function cardResponse(file: string) {
   const valid = isDate(id) && id >= LAUNCH && id <= latestDate()
   if (id !== 'home' && id !== 'archive' && !valid) return new Response('Not found', { status: 404 })
   let image = cards.get(id)
-  if (!image) {
+  if (image) {
+    cards.delete(id)
+    cards.set(id, image)
+  } else {
     if (cards.size >= 32) cards.delete(cards.keys().next().value!)
     image = card(valid ? publicPuzzle(id) : undefined, id === 'archive')
     cards.set(id, image)
-    image.catch(() => cards.delete(id))
+    image.catch(() => { if (cards.get(id) === image) cards.delete(id) })
   }
   return new Response(new Uint8Array(await image), {
     headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800' },

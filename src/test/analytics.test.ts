@@ -66,3 +66,25 @@ test('retries, rejected moves and opted-out games do not inflate the answer coun
     rmSync(dir, { recursive: true })
   }
 })
+
+test('a late handshake can credit a play across UTC midnight once, without linking the attempt', () => {
+  const db = new DatabaseSync(':memory:')
+  const record = analytics(db)
+  const receipt = randomUUID()
+  const later = '2026-12-12'
+  try {
+    const turn = { kind: 'leave' } as const
+    const state = newSession(date)
+    record(null, { turn, state, receipt }, date)
+    record('browser', { turn, state }, later)
+    record('browser', undefined, later, receipt)
+    record('browser', undefined, later, receipt)
+    record('browser', undefined, later)
+    expect(db.prepare('SELECT * FROM receipts').all()).toHaveLength(0)
+    for (const key of ['visitors', 'players']) {
+      const rows = db.prepare('SELECT day,total FROM counters WHERE activity=? ORDER BY day').all(key)
+      expect(rows).toEqual([date, later, 'all'].map(day => ({ day, total: 1 })))
+    }
+    expect(db.prepare('SELECT visited,played FROM browsers').get()).toEqual({ visited: later, played: later })
+  } finally { db.close() }
+})

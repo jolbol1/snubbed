@@ -32,7 +32,7 @@ The first run takes about 20 minutes, because Wikipedia and Wikidata limit how f
 
 The tracked `scripts/schedule.lock.json` records the release order and a fingerprint of the ordered nominee IDs for each puzzle. Keep this file in version control. Fresh installs recreate the schedule from it. Existing installs also check the local `src/data/schedule.json` before writing. A missing ballot, a changed row order or a conflicting local schedule halts the build. Keep both files when investigating a mismatch. Review and commit any new lock entries when adding ceremonies.
 
-Only `src/server/puzzles.server.ts` imports generated data. Before the envelope opens, the browser receives public clues, purchased hints and the results of guesses.
+The builder writes the runtime catalogue as one atomic file after validating the schedule. Only `src/server/puzzles.server.ts` imports generated data. Before the envelope opens, the browser receives public clues, purchased hints and the results of guesses.
 
 ## Saved games
 
