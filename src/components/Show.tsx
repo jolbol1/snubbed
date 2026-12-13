@@ -25,7 +25,7 @@ export function Trophy({ show }: { show: Show }) {
 
 export function ShowLogo({ show }: { show: Show }) {
   const { src, ratio } = LOGOS[show]
-  return <span className="show-logo" role="img" aria-label={SHOWS[show].name} style={{ maskImage: `url("${src}")`, aspectRatio: ratio }} />
+  return <span className="show-logo" data-show={show} role="img" aria-label={SHOWS[show].name} style={{ maskImage: `url("${src}")`, aspectRatio: ratio }} />
 }
 
 const CREDITS = [

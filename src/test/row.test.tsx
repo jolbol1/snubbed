@@ -7,7 +7,7 @@ import { applyGuess } from '../game/session'
 
 const puzzle: PublicPuzzle = {
   date: 'd', number: 1, show: 'oscars', category: 'Best Actor', type: 'actor', medium: 'film', nth: 87, year: 2015,
-  rows: Array.from({ length: 5 }, () => ({ clues: ['First nod in this category'], hints: ['genre', 'letters'] })),
+  rows: Array.from({ length: 5 }, () => ({ clues: ['First nod in this category'], hints: ['costar', 'letters'] })),
 }
 const props = { index: 0, row: puzzle.rows[0], puzzle, pending: false }
 
@@ -27,4 +27,12 @@ test('a found nominee can be sent to the podium with the keyboard', async () => 
   button.focus()
   await userEvent.keyboard(' ')
   expect(onPick).toHaveBeenCalledOnce()
+})
+
+test('revealed hints read as one line, with the letters as the headline', () => {
+  const session = { ...newSession('d'), hints: { '0:costar': 'Felicity Jones', '0:letters': 'E. R.' } }
+  render(<ol><NomineeRow {...props} session={session} onHint={() => {}} onPick={() => {}} /></ol>)
+  expect(screen.getByText('With Felicity Jones')).toBeTruthy()
+  expect(screen.getByText('E. R.')).toBeTruthy()
+  expect(screen.getByText(/^Initials/)).toBeTruthy()
 })

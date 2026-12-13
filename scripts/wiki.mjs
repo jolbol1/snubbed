@@ -28,7 +28,10 @@ async function request(url, init, tries = 5) {
 const api = async (params) => {
   const url = 'https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ format: 'json', formatversion: '2', ...params })
   await sleep(300)
-  return (await request(url, { headers: UA })).json()
+  const json = await (await request(url, { headers: UA })).json()
+  // Errors come back as a 200, so stop here rather than cache one.
+  if (json.error) throw new Error(`Wikipedia: ${json.error.info}`)
+  return json
 }
 
 export const text = (url) => cached(url, async () => (await request(url, { headers: UA })).text())
@@ -36,7 +39,7 @@ export const text = (url) => cached(url, async () => (await request(url, { heade
 export const page = (title) =>
   cached('html:' + title, async () => {
     const json = await api({ action: 'parse', page: title, prop: 'text', redirects: '1' })
-    return json.parse ? { title: json.parse.title, html: json.parse.text } : null
+    return { title: json.parse.title, html: json.parse.text }
   })
 
 export async function qids(titles) {

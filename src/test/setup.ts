@@ -12,6 +12,8 @@ if (typeof HTMLElement !== 'undefined') {
   Element.prototype.getAnimations = () => []
   Element.prototype.scrollIntoView = function () {}
   Element.prototype.checkVisibility = () => true
+  // Reduced motion, so nothing waits for an animation.
+  window.matchMedia ??= ((query: string) => ({ matches: query.includes('reduce') })) as typeof window.matchMedia
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}

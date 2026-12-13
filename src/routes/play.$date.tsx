@@ -1,14 +1,14 @@
 import { Suspense } from 'react'
 import { ClientOnly, createFileRoute, notFound } from '@tanstack/react-router'
 import { Game } from '../components/Game'
+import { Problem } from '../components/Problem'
 import { Waiting } from '../components/Theatre'
-import { LAUNCH, addDays, isDate, localDate } from '../game/rules'
+import { LAUNCH, isDate, latestDate, localDate } from '../game/rules'
 import { puzzleOptions } from '../queries'
 
 export const Route = createFileRoute('/play/$date')({
   loader: ({ context, params: { date } }) => {
-    // A day's slack, because the server's date can trail the player's.
-    if (!isDate(date) || date < LAUNCH || date > addDays(localDate(), 1)) throw notFound()
+    if (!isDate(date) || date < LAUNCH || date > latestDate()) throw notFound()
     return context.queryClient.ensureQueryData(puzzleOptions(date))
   },
   component: PastNight,
@@ -19,8 +19,15 @@ function PastNight() {
   return (
     <ClientOnly fallback={<Waiting />}>
       <Suspense fallback={<Waiting />}>
-        <Game key={date} date={date} today={localDate()} />
+        <NightGame key={date} date={date} />
       </Suspense>
     </ClientOnly>
   )
+}
+
+function NightGame({ date }: { date: string }) {
+  const today = localDate()
+  // Only the browser knows the player's date; the server lets in anything that's begun somewhere.
+  if (date > today) return <Problem title="Not yet" text="This one hasn’t started where you are. Come back after midnight." />
+  return <Game date={date} today={today} />
 }

@@ -14,13 +14,18 @@ import {
 import { Button } from '@ui-sdk/react/button'
 import {
   MAX_MISSES,
+  MISS_BONUS,
   ceremony,
+  dayName,
   WINNER_BONUS,
   foundCount,
+  hintLabel,
+  localDate,
   missesLeft,
   pickedWinner,
   scoreParts,
   shareText,
+  type HintKey,
   type PublicPuzzle,
   type Session,
 } from '../game/rules'
@@ -32,18 +37,28 @@ import { GuessForm } from './GuessForm'
 import { NomineeRow } from './NomineeRow'
 import { ShowLogo, Trophy } from './Show'
 
+const REVEAL = 2100
+
 export function Game({ date, today }: { date: string; today: string }) {
   const { data: puzzle } = useSuspenseQuery(puzzleOptions(date))
   const store = sessionFor(date)
-  const session = useStore(store, (s) => s)
+  const saved = useStore(store, (s) => s)
   const rows = puzzle.rows.length
 
-  useEffect(() => {
-    document.documentElement.dataset.show = puzzle.show
-    return () => {
-      delete document.documentElement.dataset.show
-    }
-  }, [puzzle.show])
+  // The winner gets a moment alone before the score and the rest of the names.
+  const [revealing, setRevealing] = useState(false)
+  const reveal = useRef(0)
+  useEffect(() => () => clearTimeout(reveal.current), [])
+  const session: Session = revealing ? { ...saved, phase: 'picking', answers: null } : saved
+
+  // Letting go waits a moment: the page grows back when typing ends, which would move a button mid-tap.
+  const [typing, setTypingNow] = useState(false)
+  const release = useRef(0)
+  const setTyping = (next: boolean) => {
+    clearTimeout(release.current)
+    if (next) setTypingNow(true)
+    else release.current = window.setTimeout(() => setTypingNow(false), 300)
+  }
 
   const guess = useMutation({
     mutationFn: (id: string) => submitGuess({ data: { date, id } }),
@@ -55,14 +70,19 @@ export function Game({ date, today }: { date: string; today: string }) {
   })
   const envelope = useMutation({
     mutationFn: () => openEnvelope({ data: { date } }),
-    onSuccess: (answers) => store.setState((s) => finish(s, answers, puzzle)),
+    onSuccess: (answers) => {
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (!still) setRevealing(true)
+      store.setState((s) => finish(s, answers, puzzle))
+      if (!still) reveal.current = window.setTimeout(() => setRevealing(false), REVEAL)
+    },
   })
-  const failed = guess.isError || hint.isError || envelope.isError
+  const [latest] = [guess, hint, envelope].sort((a, b) => b.submittedAt - a.submittedAt)
 
   const { total } = scoreParts(session, puzzle)
 
   return (
-      <main className="stage stage-game" data-phase={session.phase} style={{ '--rows': rows } as CSSProperties}>
+      <main className="stage stage-game" data-phase={session.phase} data-typing={(typing && session.phase === 'playing') || undefined} data-past={date !== today || undefined} style={{ '--rows': rows } as CSSProperties}>
         <section className="announce">
           <header className="billing">
             <Trophy show={puzzle.show} />
@@ -72,6 +92,7 @@ export function Game({ date, today }: { date: string; today: string }) {
               </p>
               <h1 data-long={puzzle.category.length > 20 || undefined}>{puzzle.category}</h1>
               <p className="announce-sub">{ceremony(puzzle)}</p>
+              {date !== today && <p className="announce-sub announce-date">From {dayName(date)}</p>}
             </div>
           </header>
 
@@ -81,16 +102,17 @@ export function Game({ date, today }: { date: string; today: string }) {
                 puzzle={puzzle}
                 guessed={session.guesses.map((g) => g.id)}
                 pending={guess.isPending}
-                onGuess={(id) => guess.mutate(id)}
+                onGuess={(id) => guess.mutateAsync(id)}
+                onTyping={setTyping}
               />
-              <LastGuess session={session} rows={rows} />
+              <LastGuess session={session} rows={rows} fresh={guess.isSuccess} />
             </>
           )}
           {session.phase === 'picking' && (
-            <Picking session={session} rows={rows} />
+            <Picking session={session} rows={rows} revealing={revealing} />
           )}
           {session.phase === 'done' && <Verdict session={session} puzzle={puzzle} isToday={date === today} />}
-          {failed && (
+          {latest.isError && (
             <p className="problem" role="alert">
               That didn’t go through. Check your connection and try again.
             </p>
@@ -106,8 +128,13 @@ export function Game({ date, today }: { date: string; today: string }) {
           )}
         </section>
 
+        <p className="sr-only" role="status">
+          {hint.isSuccess && `Nominee ${hint.variables.row + 1}. ${hintLabel(hint.variables.key as HintKey, puzzle.type, puzzle.medium)}: ${hint.data}`}
+          {revealing && `The winner is ${saved.answers?.find((a) => a.winner)?.name}`}
+        </p>
+
         <section className="house" aria-label="Nominees">
-          <TopSpot session={session} pending={envelope.isPending} onOpen={() => envelope.mutate()} />
+          <TopSpot session={saved} opened={revealing || envelope.isSuccess} revealing={revealing} pending={envelope.isPending} onOpen={() => envelope.mutate()} />
           <ol className="rows">
             {puzzle.rows.map((row, i) => (
               <NomineeRow
@@ -134,18 +161,17 @@ export function Game({ date, today }: { date: string; today: string }) {
   )
 }
 
-function LastGuess({ session, rows }: { session: Session; rows: number }) {
+function LastGuess({ session, rows, fresh }: { session: Session; rows: number; fresh: boolean }) {
   const last = session.guesses.at(-1)
   return (
     <p className="last-guess" role="status">
-      {!last ? null : last.row === null ? (
-        <>
-          <b>{last.name}:</b> {last.note}
-        </>
-      ) : (
-        <>
-          <b>{last.name}</b> was nominated. {rows - foundCount(session)} to go.
-        </>
+      {!last ? null : (
+        // The key makes each new guess play its animation.
+        <span key={last.id} data-hit={last.row !== null} data-fresh={fresh || undefined}>
+          {last.row === null ? 'No, ' : 'Yes, '}
+          <i>{last.name}</i>
+          {last.row === null ? ' wasn’t nominated.' : ` is in. ${rows - foundCount(session)} to go.`}
+        </span>
       )}
     </p>
   )
@@ -159,78 +185,112 @@ function Misses({ session }: { session: Session }) {
       <summary>Wrong guesses</summary>
       <ul>
         {misses.map((g) => (
-          <li key={g.id}>
-            <b>{g.name}</b> {g.note}
-          </li>
+          <li key={g.id}>{g.name}</li>
         ))}
       </ul>
     </details>
   )
 }
 
-function TopSpot({ session, pending, onOpen }: { session: Session; pending: boolean; onOpen: () => void }) {
+function TopSpot({
+  session,
+  opened,
+  revealing,
+  pending,
+  onOpen,
+}: {
+  session: Session
+  opened: boolean
+  revealing: boolean
+  pending: boolean
+  onOpen: () => void
+}) {
   const { pick, found, phase, answers } = session
   const won = answers?.find((a) => a.winner)
   const picked = pick === null ? null : found[pick]
+  const any = foundCount(session) > 0
   return (
-    <div className="top-spot" data-open={phase === 'done' || undefined}>
+    <div
+      className="top-spot"
+      data-open={phase === 'done' || undefined}
+      data-called={(phase === 'done' && pickedWinner(session)) || undefined}
+      data-opened={opened || undefined}
+      data-revealing={revealing || undefined}
+    >
       <Envelope open={phase === 'done'} />
       <div>
         {phase === 'done' && won ? (
           <>
             <p>{pickedWinner(session) ? 'You called it. The winner is' : picked ? `Not ${picked.name}. The winner is` : 'The winner is'}</p>
-            <p className="top-spot-name">{won.name}</p>
+            <Name>{won.name}</Name>
           </>
         ) : picked ? (
           <>
-            <p>And the winner is</p>
-            <p className="top-spot-name">{picked.name}</p>
+            <p>Your pick to win</p>
+            <Name>{picked.name}</Name>
           </>
         ) : (
           <>
-            <p className="top-spot-name">And the winner is…</p>
-            <p>Call it right for {WINNER_BONUS} points.</p>
+            <Name>And the winner is…</Name>
+            <p>
+              {phase === 'picking' && !any ? 'Open it to see who won.' : `Call it right for ${WINNER_BONUS} points.`}
+            </p>
           </>
         )}
       </div>
       {phase === 'picking' && (
         <Button className="btn btn-open" onClick={onOpen} disabled={pending} focusableWhenDisabled>
-          {foundCount(session) && !picked ? 'Open with no pick' : 'Open the envelope'}
+          {any && !picked ? 'Open with no pick' : 'Open the envelope'}
         </Button>
       )}
     </div>
   )
 }
 
-function Picking({ session, rows }: { session: Session; rows: number }) {
+/** Long names shrink to stay on one line where they can. */
+const Name = ({ children }: { children: string }) => (
+  <p className="top-spot-name" style={{ '--len': children.length } as CSSProperties}>
+    {children}
+  </p>
+)
+
+function Picking({ session, rows, revealing }: { session: Session; rows: number; revealing: boolean }) {
   const found = foundCount(session)
-  const why = found === rows ? 'That’s everyone.' : missesLeft(session) === 0 ? 'Lights out.' : 'You’re leaving early.'
+  const spare = missesLeft(session)
+  const why =
+    found === rows ? `That’s everyone, with ${spare} ${spare === 1 ? 'miss' : 'misses'} to spare: +${spare * MISS_BONUS} points.` : spare === 0 ? 'Lights out.' : 'You’re leaving early.'
   const picked = session.pick === null ? null : session.found[session.pick]
+  const message = useRef<HTMLParagraphElement>(null)
+  useEffect(() => message.current?.focus({ preventScroll: true }), [])
   return (
-    <div className="picking">
-      <p role="status">
+    <div className="picking" data-revealing={revealing || undefined}>
+      <p role="status" ref={message} tabIndex={-1}>
         <b>{why}</b>{' '}
         {picked
-          ? `${picked.name} is your pick. Last chance to change it.`
+          ? 'Open it when you’re ready.'
           : found
-            ? 'So who won? Pick one of the nominees you found.'
+            ? 'Now pick who won.'
             : 'You didn’t find anyone, so let’s see who was up.'}
       </p>
     </div>
   )
 }
 
+const onPhone = () => typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches
+
 function Verdict({ session, puzzle, isToday }: { session: Session; puzzle: PublicPuzzle; isToday: boolean }) {
   const parts = scoreParts(session, puzzle)
   const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle')
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus({ preventScroll: true }), [])
+  useEffect(() => heading.current?.focus(), [])
   const share = async () => {
+    const text = shareText(session, puzzle, session.date === localDate() ? location.origin : `${location.origin}/play/${session.date}`)
     try {
-      await navigator.clipboard.writeText(shareText(session, puzzle, location.origin))
+      if (onPhone()) return await navigator.share({ text })
+      await navigator.clipboard.writeText(text)
       setCopied('done')
-    } catch {
-      setCopied('failed')
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') setCopied('failed')
     }
   }
   return (
@@ -246,23 +306,23 @@ function Verdict({ session, puzzle, isToday }: { session: Session; puzzle: Publi
           <dd>{parts.nominees}</dd>
         </div>
         <div>
-          <dt>Winner {parts.winner ? 'called' : 'missed'}</dt>
+          <dt>{parts.winner ? 'Winner called' : session.pick === null ? 'No winner picked' : 'Winner missed'}</dt>
           <dd>{parts.winner}</dd>
         </div>
         <div>
-          <dt>{parts.swept ? `${missesLeft(session)} misses unused` : 'Unused misses, if you find everyone'}</dt>
+          <dt>{parts.swept ? `${missesLeft(session)} misses unused` : 'Full sweep bonus'}</dt>
           <dd>{parts.misses}</dd>
         </div>
       </dl>
       <div className="verdict-actions">
         <Button className="btn btn-main" onClick={share}>
-          {copied === 'done' ? 'Copied' : 'Copy result'}
+          {copied === 'done' ? 'Copied' : onPhone() ? 'Share result' : 'Copy result'}
         </Button>
         <Link className="btn" to="/archive">
           Play another night
         </Link>
       </div>
-      {copied === 'failed' && <p role="alert">Your browser blocked copying.</p>}
+      {copied === 'failed' && <p role="alert">Your browser blocked sharing.</p>}
       {isToday && <p>The next ceremony starts at midnight.</p>}
     </div>
   )

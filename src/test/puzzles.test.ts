@@ -19,6 +19,7 @@ test('every puzzle is playable', () => {
     expect(new Set(p.nominees.map((n) => n.id)).size, p.id).toBe(p.nominees.length)
     for (const n of p.nominees) {
       expect(pool.has(n.id), `${p.id}: ${n.name} can't be guessed`).toBe(true)
+      if (p.type === 'work') expect(pools.works.find((x) => x.id === n.id)!.on, `${p.id}: ${n.name}`).toContain(p.medium)
       expect(n.clues.length, `${p.id}: ${n.name} has no clue`).toBeGreaterThan(0)
       expect(n.hints.length, `${p.id}: ${n.name} has no hints`).toBeGreaterThan(0)
     }
@@ -40,9 +41,9 @@ test('the public puzzle never contains an answer', () => {
   expect(sent).not.toContain('winner')
 })
 
-test('guesses land, and misses explain themselves', () => {
+test('a miss says nothing about when or where else someone was nominated', () => {
   expect(checkGuess('2026-12-11', 'the-crown')).toMatchObject({ hit: true, name: 'The Crown' })
-  expect(checkGuess('2026-12-11', 'breaking-bad')).toMatchObject({ hit: false, note: 'Right category, wrong year. Nominated in 2013 and 2014.' })
+  expect(checkGuess('2026-12-11', 'breaking-bad')).toEqual({ hit: false, id: 'breaking-bad', name: 'Breaking Bad' })
   expect(() => checkGuess('2026-12-11', 'not-a-show')).toThrow()
 })
 
@@ -54,6 +55,18 @@ test('future and malformed dates are refused', () => {
 })
 
 test('search finds names without accents', () => {
-  expect(searchPool('director', 'inarritu').map((x) => x.label)).toContain('Alejandro G. Iñárritu')
-  expect(searchPool('actor', 'm')).toEqual([])
+  expect(searchPool('director', 'film', 'inarritu').map((x) => x.label)).toContain('Alejandro González Iñárritu')
+  expect(searchPool('actor', 'film', 'm')).toEqual([])
+})
+
+test('no answer is in the search twice under two spellings', () => {
+  const bare = (name: string) => name.normalize('NFD').replace(/ *\(.*\)/, '').replace(/[^a-z0-9]/gi, '').toLowerCase()
+  const pools_ = { actor: pools.people, director: pools.people, work: pools.works, song: pools.songs }
+  for (const p of puzzles) {
+    const pool = pools_[p.type as keyof typeof pools_].filter((x) => !('on' in x) || (x.on as string[]).includes(p.medium))
+    const ids = new Map(p.nominees.map((n) => [n.id, bare(n.name)]))
+    const answers = new Set(ids.values())
+    if (p.type === 'song') continue
+    expect(pool.filter((x) => answers.has(bare(x.name)) && !ids.has(x.id)).map((x) => x.name), p.id).toEqual([])
+  }
 })

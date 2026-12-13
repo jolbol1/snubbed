@@ -41,10 +41,21 @@ export const isDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Num
 export const addDays = (date: string, days: number) =>
   new Date((dayNumber(date) + days) * 864e5).toISOString().slice(0, 10)
 
+// The furthest-ahead time zone is UTC+14, so its date is the latest anyone can play.
+export const latestDate = () => new Date(Date.now() + 14 * 36e5).toISOString().slice(0, 10)
+
 export function localDate(now = new Date()) {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
+
+export const dayName = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: date.slice(0, 4) === localDate().slice(0, 4) ? undefined : 'numeric',
+    timeZone: 'UTC',
+  })
 
 export function rowValue(rows: number, row: number) {
   const base = Math.floor(NOMINEE_POT / rows)
@@ -68,11 +79,29 @@ export function hintLabel(key: HintKey, type: NomineeType, medium: Medium) {
   return { genre: 'Genre', director: 'Director', creator: 'Creator', role: 'Character' }[key]
 }
 
+/** The revealed hints as one line, such as "Drama, war. As Abraham Lincoln in a film directed by Steven Spielberg". */
+export function hintLine(hints: Partial<Record<HintKey, string>>, type: NomineeType, medium: Medium) {
+  const { role, work, costar } = hints
+  const maker = hints.director ?? hints.creator
+  const kind = medium === 'tv' ? 'show' : 'film'
+  const made = `${hints.creator ? 'created' : 'directed'} by ${maker}`
+  const title =
+    type === 'work'
+      ? maker && `from ${maker}`
+      : work
+        ? `${type === 'director' ? 'for' : type === 'song' ? 'from' : 'in'} ${work}${maker ? `, ${made}` : ''}`
+        : maker && `${type === 'song' ? 'from' : 'in'} a ${kind} ${made}`
+  const start = [role && `as ${role}`, title].filter(Boolean).join(' ')
+  const line = [start, costar && `with ${costar}`].filter(Boolean).join(', ')
+  return [hints.genre, line]
+    .flatMap((part) => (part ? [part[0].toUpperCase() + part.slice(1)] : []))
+    .join('. ')
+}
+
 export interface Guess {
   id: string
   name: string
   row: number | null
-  note: string
 }
 
 export type Phase = 'playing' | 'picking' | 'done'
@@ -85,6 +114,8 @@ export interface Session {
   hints: Record<string, string>
   pick: number | null
   answers: Answer[] | null
+  /** Begun on its own day, so it counts towards the streak. */
+  live: boolean
 }
 
 export const newSession = (date: string): Session => ({
@@ -95,6 +126,7 @@ export const newSession = (date: string): Session => ({
   hints: {},
   pick: null,
   answers: null,
+  live: date === localDate(),
 })
 
 export const missesOf = (s: Session) => s.guesses.filter((g) => g.row === null).length

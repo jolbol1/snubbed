@@ -1,0 +1,13 @@
+{
+  "name": "Snubbed",
+  "short_name": "Snubbed",
+  "description": "A new awards category every day. Name every nominee, then call the winner.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#3c0a19",
+  "theme_color": "#3c0a19",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

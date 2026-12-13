@@ -15,6 +15,7 @@ export interface Result {
   found: number
   rows: number
   winner: boolean
+  live?: boolean
 }
 
 type Results = Record<string, Result>
@@ -22,7 +23,8 @@ type Results = Record<string, Result>
 const read = <T,>(key: string, fallback: T): T => {
   try {
     const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
+    const value = raw && JSON.parse(raw)
+    return value && typeof value === 'object' ? (value as T) : fallback
   } catch {
     return fallback
   }
@@ -40,12 +42,22 @@ const RESULTS = 'snubbed:results'
 
 const sessions = new Map<string, Store<Session>>()
 
+const load = (date: string): Session => {
+  const saved = read<Partial<Session>>(sessionKey(date), {})
+  return Array.isArray(saved.guesses) && saved.found && saved.hints ? { ...newSession(date), ...saved } : newSession(date)
+}
+
 export function sessionFor(date: string) {
   let store = sessions.get(date)
   if (!store) {
-    store = new Store<Session>({ ...newSession(date), ...read<Partial<Session>>(sessionKey(date), {}) })
+    store = new Store<Session>(load(date))
     const created = store
-    created.subscribe(() => write(sessionKey(date), created.state))
+    created.subscribe(() => {
+      // Another tab may have finished this game; nothing here should undo that.
+      const saved = load(date)
+      if (saved.phase === 'done' && created.state.phase !== 'done') created.setState(() => saved)
+      else write(sessionKey(date), created.state)
+    })
     sessions.set(date, created)
   }
   return store
@@ -54,9 +66,17 @@ export function sessionFor(date: string) {
 let results: Store<Results> | undefined
 export const resultsStore = () => (results ??= new Store<Results>(read<Results>(RESULTS, {})))
 
+// Keeps tabs in step, so one can't overwrite what another has saved.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', ({ key }) => {
+    if (key === RESULTS) results?.setState(() => read<Results>(RESULTS, {}))
+    for (const [date, store] of sessions) if (key === sessionKey(date)) store.setState(() => load(date))
+  })
+}
+
 export function applyGuess(
   state: Session,
-  outcome: { hit: boolean; id: string; name: string; row?: number; work?: string; note?: string },
+  outcome: { hit: boolean; id: string; name: string; row?: number; work?: string },
   rows: number,
 ): Session {
   if (state.phase !== 'playing' || state.guesses.some((g) => g.id === outcome.id)) return state
@@ -64,7 +84,6 @@ export function applyGuess(
     id: outcome.id,
     name: outcome.name,
     row: outcome.hit ? outcome.row! : null,
-    note: outcome.note ?? '',
   }
   const next: Session = { ...state, guesses: [...state.guesses, guess] }
   if (outcome.hit) next.found = { ...state.found, [outcome.row!]: { id: outcome.id, name: outcome.name, work: outcome.work ?? '' } }
@@ -72,10 +91,9 @@ export function applyGuess(
   return next
 }
 
-export const applyHint = (state: Session, row: number, key: string, value: string): Session => ({
-  ...state,
-  hints: { ...state.hints, [`${row}:${key}`]: value },
-})
+// A hint that arrives after its nominee has been found is too late to charge for.
+export const applyHint = (state: Session, row: number, key: string, value: string): Session =>
+  state.found[row] ? state : { ...state, hints: { ...state.hints, [`${row}:${key}`]: value } }
 
 export const togglePick = (state: Session, row: number): Session =>
   state.phase === 'done' || !state.found[row] ? state : { ...state, pick: state.pick === row ? null : row }
@@ -89,11 +107,13 @@ export function finish(state: Session, answers: Answer[], puzzle: PublicPuzzle):
   const store = resultsStore()
   store.setState((all) => ({
     ...all,
+    ...read<Results>(RESULTS, {}),
     [state.date]: {
       score: parts.total,
       found: foundCount(done),
       rows: puzzle.rows.length,
       winner: parts.winner > 0,
+      live: done.live,
     },
   }))
   write(RESULTS, store.state)
@@ -103,8 +123,8 @@ export function finish(state: Session, answers: Answer[], puzzle: PublicPuzzle):
 export function summarise(all: Results, today: string, previous: (date: string) => string) {
   const list = Object.values(all)
   let streak = 0
-  let day = all[today] ? today : previous(today)
-  while (all[day]) {
+  let day = all[today]?.live ? today : previous(today)
+  while (all[day]?.live) {
     streak++
     day = previous(day)
   }

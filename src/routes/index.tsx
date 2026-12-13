@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { ClientOnly, createFileRoute } from '@tanstack/react-router'
 import { Game } from '../components/Game'
 import { Waiting } from '../components/Theatre'
-import { localDate } from '../game/rules'
+import { useToday } from '../game/today'
 
 export const Route = createFileRoute('/')({ component: Tonight })
 
@@ -17,6 +17,6 @@ function Tonight() {
 }
 
 function TonightGame() {
-  const today = localDate()
+  const today = useToday()
   return <Game key={today} date={today} today={today} />
 }

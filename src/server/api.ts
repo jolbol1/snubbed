@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import type { NomineeType } from '../game/rules'
+import type { Medium, NomineeType } from '../game/rules'
 import { answersFor, archive, checkGuess, hintValue, publicPuzzle, searchPool } from './puzzles.server'
 
 const object = (input: unknown) => {
@@ -16,11 +16,12 @@ export const getPuzzle = createServerFn({ method: 'GET' })
   .handler(({ data }) => publicPuzzle(data.date))
 
 export const searchNames = createServerFn({ method: 'GET' })
-  .validator((input: { type: NomineeType; query: string }) => ({
+  .validator((input: { type: NomineeType; medium: Medium; query: string }) => ({
     type: string(object(input).type) as NomineeType,
+    medium: string(object(input).medium) as Medium,
     query: string(object(input).query),
   }))
-  .handler(({ data }) => searchPool(data.type, data.query))
+  .handler(({ data }) => searchPool(data.type, data.medium, data.query))
 
 export const submitGuess = createServerFn({ method: 'POST' })
   .validator((input: { date: string; id: string }) => ({ date: string(object(input).date), id: string(object(input).id) }))

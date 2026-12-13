@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useHydrated } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import {
@@ -12,17 +12,35 @@ import {
 } from '@ui-sdk/react/dialog'
 import { MAX_MISSES, MISS_BONUS, NOMINEE_POT, WINNER_BONUS, addDays, localDate } from '../game/rules'
 import { resultsStore, summarise } from '../game/session'
+import { goToToday } from '../game/today'
 import { Credits } from './Show'
+
+/** Holds the curtains until the game and its font are in, so nothing is seen moving into place. */
+function useCurtainUp() {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let frame = 0
+    const check = () => {
+      if (document.querySelector('.stage-waiting')) frame = requestAnimationFrame(check)
+      // Past this point the stylesheet has opened them itself, and raising them again would replay it.
+      else document.fonts?.ready.then(() => performance.now() < 2300 && setReady(true))
+    }
+    frame = requestAnimationFrame(check)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return ready
+}
 
 export function Theatre({ children }: { children: ReactNode }) {
   const hydrated = useHydrated()
+  const ready = useCurtainUp()
   return (
-    <div className="theatre" data-hydrated={hydrated || undefined}>
+    <div className="theatre" data-hydrated={hydrated || undefined} data-ready={ready || undefined}>
       <div className="backdrop" aria-hidden="true" />
       <div className="curtain curtain-left" aria-hidden="true" />
       <div className="curtain curtain-right" aria-hidden="true" />
       <header className="valance">
-        <Link to="/" className="logo">
+        <Link to="/" className="logo" onClick={goToToday}>
           Snubbed
         </Link>
         <nav>
@@ -53,9 +71,6 @@ function HowTo() {
           </li>
           <li>
             <b>You get {MAX_MISSES} misses.</b> Find everyone and each one left over is worth {MISS_BONUS}.
-          </li>
-          <li>
-            <b>Wrong guesses talk back.</b> You’ll hear if they were up in another year or another category.
           </li>
         </ul>
         <Credits />

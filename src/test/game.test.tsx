@@ -10,7 +10,7 @@ import type { PublicPuzzle } from '../game/rules'
 const names = ['Steve Carell', 'Bradley Cooper', 'Benedict Cumberbatch', 'Michael Keaton', 'Eddie Redmayne']
 const puzzle: Omit<PublicPuzzle, 'date'> = {
   number: 1, show: 'oscars', category: 'Best Actor', type: 'actor', medium: 'film', nth: 87, year: 2015,
-  rows: names.map(() => ({ clues: ['First nod in this category'], hints: ['genre', 'letters'] })),
+  rows: names.map(() => ({ clues: ['First nod in this category'], hints: ['costar', 'letters'] })),
 }
 
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: ReactNode }) => <a href="/archive">{children}</a> }))
@@ -21,7 +21,7 @@ vi.mock('../server/api', () => ({
     Promise.resolve([...names, 'Jake Gyllenhaal'].filter((n) => n.toLowerCase().includes(data.query.toLowerCase())).map((n) => ({ value: n, label: n }))),
   submitGuess: ({ data }: { data: { id: string } }) => {
     const row = names.indexOf(data.id)
-    return Promise.resolve(row < 0 ? { hit: false, id: data.id, name: data.id, note: 'Never up for this one.' } : { hit: true, row, id: data.id, name: data.id, work: 'A film' })
+    return Promise.resolve(row < 0 ? { hit: false, id: data.id, name: data.id } : { hit: true, row, id: data.id, name: data.id, work: 'A film' })
   },
   revealHint: () => Promise.resolve('E.R.'),
   openEnvelope: () => Promise.resolve(names.map((name) => ({ id: name, name, work: 'A film', winner: name === 'Eddie Redmayne' }))),
@@ -46,7 +46,7 @@ beforeEach(async () => {
 })
 
 const guess = async (name: string) => {
-  await userEvent.type(screen.getByRole('combobox', { name: 'Guess an actor' }), name)
+  await userEvent.type(screen.getByRole('combobox', { name: 'Guess a nominated actor' }), name)
   await userEvent.click(await screen.findByRole('option', { name, hidden: true }))
   await userEvent.click(screen.getByRole('button', { name: 'Guess' }))
   await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent?.includes(name) || s.textContent?.includes('everyone'))).toBe(true))
@@ -60,7 +60,7 @@ test('every control has a name', () => {
 
 test('a whole night, from first guess to the envelope', async () => {
   await guess('Jake Gyllenhaal')
-  expect(screen.getByRole('status').textContent).toContain('Never up for this one.')
+  expect(screen.getByText(/wasn’t nominated/)).toBeTruthy()
   for (const name of names) await guess(name)
   await userEvent.click(screen.getByRole('button', { name: /Pick to win.*Eddie Redmayne/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Open the envelope' }))

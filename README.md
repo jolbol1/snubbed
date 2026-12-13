@@ -28,7 +28,7 @@ The nominees aren't in this repo. `npm run data` builds them into `src/data`, fr
 
 The first run takes about 20 minutes, because Wikipedia and Wikidata limit how fast you can ask. Responses are saved in `scripts/.cache`, so later runs are quick, and a run that stops picks up where it left off. To pick up a new ceremony, delete that folder and run it again.
 
-If you host the game, keep `src/data/schedule.json`. It holds the order puzzles are played in, and without it the order can change.
+If you host the game, keep `src/data/schedule.json`. It holds the order puzzles are played in, and without it the order can change. If a puzzle in it can't be built any more, `npm run data` stops and saves nothing.
 
 Answers stay on the server. `src/server/puzzles.server.ts` is the only file that reads `src/data`.
 

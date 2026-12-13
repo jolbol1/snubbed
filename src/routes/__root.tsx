@@ -1,6 +1,7 @@
-import '@fontsource-variable/jost'
+import jost from '@fontsource-variable/jost/files/jost-latin-wght-normal.woff2?url'
 import type { QueryClient } from '@tanstack/react-query'
-import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
+import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
+import { Problem } from '../components/Problem'
 import { Theatre } from '../components/Theatre'
 import appCss from '../styles.css?url'
 
@@ -14,12 +15,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: 'theme-color', content: '#3c0a19' },
       { title: 'Snubbed, the daily nominee game' },
       { name: 'description', content: description },
+      { name: 'apple-mobile-web-app-title', content: 'Snubbed' },
       { property: 'og:title', content: 'Snubbed' },
       { property: 'og:description', content: description },
     ],
     links: [
+      { rel: 'preload', href: jost, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+      { rel: 'apple-touch-icon', href: '/icon-180.png' },
+      { rel: 'manifest', href: '/manifest.webmanifest' },
     ],
   }),
   component: () => (
@@ -28,23 +33,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     </Theatre>
   ),
   notFoundComponent: () => <Problem title="Wrong theatre" text="There’s nothing showing at this address." />,
-  errorComponent: () => <Problem title="Technical difficulties" text="We couldn’t load this one. It may not have aired yet." />,
   shellComponent: RootDocument,
 })
-
-function Problem({ title, text }: { title: string; text: string }) {
-  return (
-    <main className="stage stage-page">
-      <h1>{title}</h1>
-      <p>{text}</p>
-      <p>
-        <Link className="btn btn-main" to="/">
-          Go to tonight’s game
-        </Link>
-      </p>
-    </main>
-  )
-}
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (

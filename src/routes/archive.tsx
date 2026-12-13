@@ -4,7 +4,7 @@ import { ClientOnly, Link, createFileRoute } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { Trophy } from '../components/Show'
 import { Waiting } from '../components/Theatre'
-import { LAUNCH, SHOWS, addDays, localDate } from '../game/rules'
+import { LAUNCH, SHOWS, addDays, dayName, localDate } from '../game/rules'
 import { resultsStore } from '../game/session'
 import { archiveOptions } from '../queries'
 
@@ -24,7 +24,7 @@ function Archive() {
   const results = useStore(resultsStore(), (s) => s)
   return (
     <main className="stage stage-page">
-      <h1>Past ceremonies</h1>
+      <h1>Every night so far</h1>
       <ul className="archive">
         {data.map((night) => {
           const date = addDays(LAUNCH, night.number - 1)
@@ -33,9 +33,7 @@ function Archive() {
             <li key={night.number}>
               <Link to="/play/$date" params={{ date }}>
                 <span className="archive-date">
-                  {date === today
-                    ? 'Tonight'
-                    : new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                  {date === today ? 'Tonight' : dayName(date)}
                 </span>
                 <Trophy show={night.show} />
                 <span className="archive-name">
