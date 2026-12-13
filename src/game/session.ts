@@ -12,6 +12,7 @@ export interface Result {
 type Results = Record<string, Result>
 
 const read = <T,>(key: string, fallback: T): T => {
+  if (typeof window === 'undefined') return fallback
   try {
     const raw = localStorage.getItem(key)
     const value = raw && JSON.parse(raw)

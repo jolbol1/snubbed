@@ -9,15 +9,18 @@ let browser
 try {
   await server.listen()
   console.log('Testing in Chromium at', server.resolvedUrls.local[0])
+  const card = await fetch(new URL('/og/2026-12-11.jpg', server.resolvedUrls.local[0]))
+  assert.equal(card.headers.get('content-type'), 'image/jpeg')
+  await card.arrayBuffer()
   browser = await chromium.launch()
   const context = await browser.newContext({
     baseURL: server.resolvedUrls.local[0], viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
   })
-  await context.addInitScript(() => {
+  const page = await context.newPage()
+  await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text } } })
     Object.defineProperty(navigator, 'share', { value: undefined })
   })
-  const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.setDefaultTimeout(8000)
@@ -84,6 +87,20 @@ try {
   await page.getByRole('button', { name: 'Copied' }).waitFor()
   const copied = await page.evaluate(() => window.copied)
   assert.ok(copied.includes('/play/2026-12-11') && !copied.includes('The Crown'))
+  assert.equal((copied.match(/https?:\/\//g) ?? []).length, 1)
+  // Reopen this puzzle as today's game on a phone with a native share sheet.
+  const phone = await context.newPage()
+  phone.setDefaultTimeout(8000)
+  await phone.clock.setFixedTime(new Date(2026, 11, 11, 12))
+  await phone.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: async payload => { window.payload = payload } })
+  })
+  await phone.goto('/')
+  await phone.getByRole('button', { name: 'Share result' }).click()
+  const payload = await phone.evaluate(() => window.payload)
+  assert.equal(payload.url, new URL('/play/2026-12-11', phone.url()).href)
+  assert.equal(payload.text, copied.split('\n').slice(0, -1).join('\n'))
+  await phone.close()
   await other.close()
   await page.unrouteAll({ behavior: 'wait' })
   await page.reload()
@@ -91,6 +108,10 @@ try {
   for (const width of [320, 375, 390, 430]) {
     await page.setViewportSize({ width, height: 740 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    const credit = page.getByRole('link', { name: 'Powered by Cloud on Better Stack' })
+    const badge = await credit.boundingBox()
+    assert.ok(badge.x >= 0 && badge.x + badge.width <= width)
+    assert.ok(await credit.locator('img').evaluate(img => img.complete && img.naturalWidth > 0))
   }
 
   console.log('Winner and results checks passed')
@@ -109,6 +130,10 @@ try {
   }
   await page.goto('/archive')
   await page.locator('.archive li').first().waitFor()
+  await page.locator('a[href="/play/2026-12-11"]').click()
+  await page.locator('.verdict').waitFor()
+  assert.equal(await page.locator('head link[rel=canonical]').getAttribute('href'), 'https://snubbed.onbetterstack.com/play/2026-12-11')
+  assert.equal(await page.locator('head meta[property="og:image"]').getAttribute('content'), 'https://snubbed.onbetterstack.com/og/2026-12-11.jpg')
   await page.goto('/play/bad-date')
   await page.getByRole('heading', { name: 'Wrong theatre' }).waitFor()
   await page.locator('.masthead').waitFor()

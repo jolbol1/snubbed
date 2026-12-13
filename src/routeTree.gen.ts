@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ArchiveRouteImport } from './routes/archive'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as OgCardRouteImport } from './routes/og.$card'
 import { Route as PlayDateRouteImport } from './routes/play.$date'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +25,16 @@ const ArchiveRoute = ArchiveRouteImport.update({
   path: '/archive',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OgCardRoute = OgCardRouteImport.update({
+  id: '/og/$card',
+  path: '/og/$card',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PlayDateRoute = PlayDateRouteImport.update({
   id: '/play/$date',
   path: '/play/$date',
@@ -32,30 +44,39 @@ const PlayDateRoute = PlayDateRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/archive': typeof ArchiveRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/og/$card': typeof OgCardRoute
   '/play/$date': typeof PlayDateRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/archive': typeof ArchiveRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/og/$card': typeof OgCardRoute
   '/play/$date': typeof PlayDateRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/archive': typeof ArchiveRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/og/$card': typeof OgCardRoute
   '/play/$date': typeof PlayDateRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/archive' | '/play/$date'
+  fullPaths: '/' | '/archive' | '/sitemap.xml' | '/og/$card' | '/play/$date'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/archive' | '/play/$date'
-  id: '__root__' | '/' | '/archive' | '/play/$date'
+  to: '/' | '/archive' | '/sitemap.xml' | '/og/$card' | '/play/$date'
+  id:
+    '__root__' | '/' | '/archive' | '/sitemap.xml' | '/og/$card' | '/play/$date'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ArchiveRoute: typeof ArchiveRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  OgCardRoute: typeof OgCardRoute
   PlayDateRoute: typeof PlayDateRoute
 }
 
@@ -75,6 +96,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ArchiveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/og/$card': {
+      id: '/og/$card'
+      path: '/og/$card'
+      fullPath: '/og/$card'
+      preLoaderRoute: typeof OgCardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/play/$date': {
       id: '/play/$date'
       path: '/play/$date'
@@ -88,6 +123,8 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ArchiveRoute: ArchiveRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
+  OgCardRoute: OgCardRoute,
   PlayDateRoute: PlayDateRoute,
 }
 export const routeTree = rootRouteImport

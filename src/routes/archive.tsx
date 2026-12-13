@@ -1,10 +1,9 @@
 import { Button } from '@ui-sdk/react/button'
-import { Suspense } from 'react'
 import { useSuspenseInfiniteQuery } from '@tanstack/react-query'
-import { ClientOnly, Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useHydrated } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { Trophy } from '../components/Show'
-import { Waiting } from '../components/Theatre'
+import { pageHead } from '../seo'
 import { Icon } from '../components/art'
 import { LAUNCH, SHOWS, addDays, dayName } from '../game/rules'
 import { resultsStore } from '../game/session'
@@ -12,17 +11,20 @@ import { goToToday, useCalendarDay } from '../game/today'
 import { archiveOptions } from '../queries'
 
 export const Route = createFileRoute('/archive')({
-  component: () => (
-    <ClientOnly fallback={<Waiting />}>
-      <Suspense fallback={<Waiting />}>
-        <Archive />
-      </Suspense>
-    </ClientOnly>
-  ),
+  head: () => pageHead('archive'),
+  loader: async ({ context }) => {
+    const day = new Date().toISOString().slice(0, 10)
+    await context.queryClient.ensureInfiniteQueryData(archiveOptions(day))
+    return day
+  },
+  component: Archive,
 })
 
 function Archive() {
-  const today = useCalendarDay()
+  const hydrated = useHydrated()
+  const local = useCalendarDay()
+  const initial = Route.useLoaderData()
+  const today = hydrated ? local : initial
   const { data, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } = useSuspenseInfiniteQuery(archiveOptions(today))
   const results = useStore(resultsStore(), (s) => s)
   return (
@@ -34,13 +36,13 @@ function Archive() {
       <ol>
         {data.pages.flat().map((night) => {
           const date = addDays(LAUNCH, night.number - 1)
-          const result = results[date]
+          const result = hydrated && results[date]
           return (
             <li key={night.number}>
               <Link to="/play/$date" params={{ date }}>
                 <span className="archive-date">
                   <b>#{String(night.number).padStart(3, '0')}</b>
-                  <time dateTime={date}>{date === today ? 'Today' : dayName(date)}</time>
+                  <time dateTime={date}>{date === today ? 'Today' : hydrated ? dayName(date) : date}</time>
                 </span>
                 <Trophy show={night.show} />
                 <span className="archive-name">

@@ -178,7 +178,7 @@ export function ceremony(p: Pick<PublicPuzzle, 'show' | 'nth' | 'year' | 'medium
   return `${name}, for the ${p.medium === 'tv' ? 'shows' : 'films'} of ${p.year - 1}`
 }
 
-export function shareText(s: Session, p: PublicPuzzle, url: string) {
+export function shareText(s: Session, p: PublicPuzzle) {
   const { total } = scoreParts(s, p)
   const squares = p.rows
     .map((row, i) => {
@@ -190,7 +190,6 @@ export function shareText(s: Session, p: PublicPuzzle, url: string) {
     `Snubbed #${p.number}: ${p.category}, ${p.year} ${SHOWS[p.show].name}`,
     `${squares} ${pickedWinner(s) ? '🏆' : '✉️'}`,
     `${total}/1000`,
-    url,
   ].join('\n')
 }
 

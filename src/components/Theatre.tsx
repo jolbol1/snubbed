@@ -15,6 +15,7 @@ import { resultsStore, summarise } from '../game/session'
 import { goToToday, useCalendarDay } from '../game/today'
 import { Credits } from './Show'
 import { Icon, Mark } from './art'
+import betterStack from '../assets/better-stack.svg'
 
 export function Theatre({ children }: { children: ReactNode }) {
   return (
@@ -30,6 +31,17 @@ export function Theatre({ children }: { children: ReactNode }) {
         </nav>
       </header>
       {children}
+      <footer className="hosting">
+        <a href="https://betterstack.com/cloud" aria-label="Powered by Cloud on Better Stack" target="_blank" rel="noopener noreferrer sponsored">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 19a5 5 0 0 1-.7-9.95 7 7 0 0 1 13.75 1.5A4.25 4.25 0 0 1 18 19Z"
+              stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round" />
+          </svg>
+          <span>Powered by <b>Cloud</b> on</span>
+          <img src={betterStack} width="100" height="24" alt="Better Stack" />
+          <Icon name="arrow" />
+        </a>
+      </footer>
     </div>
   )
 }
@@ -106,8 +118,4 @@ function StatsBody() {
       </dl>
     </>
   )
-}
-
-export function Waiting() {
-  return <main className="message"><p role="status">Loading Snubbed…</p></main>
 }

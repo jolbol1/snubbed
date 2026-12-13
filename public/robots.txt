@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://snubbed.onbetterstack.com/sitemap.xml

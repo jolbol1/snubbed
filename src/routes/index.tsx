@@ -1,15 +1,24 @@
 import { Suspense } from 'react'
-import { ClientOnly, createFileRoute } from '@tanstack/react-router'
+import { ClientOnly, Link, createFileRoute } from '@tanstack/react-router'
 import { Game } from '../components/Game'
-import { Waiting } from '../components/Theatre'
 import { useToday } from '../game/today'
+import { pageHead } from '../seo'
 
-export const Route = createFileRoute('/')({ component: Tonight })
+export const Route = createFileRoute('/')({ head: () => pageHead('home'), component: Tonight })
 
 function Tonight() {
+  const introduction = (
+    <main className="game-intro">
+      <h1>Daily film and TV awards trivia</h1>
+      <p>Can you name every nominee and pick the winner? Play a new Oscars, Golden Globes or Emmys category each day.</p>
+      <p>You have ten misses. Use hints if you get stuck, then open the envelope to see your score.</p>
+      <Link to="/archive">Explore past games</Link>
+      <noscript>Enable JavaScript to play Snubbed.</noscript>
+    </main>
+  )
   return (
-    <ClientOnly fallback={<Waiting />}>
-      <Suspense fallback={<Waiting />}>
+    <ClientOnly fallback={introduction}>
+      <Suspense fallback={introduction}>
         <TonightGame />
       </Suspense>
     </ClientOnly>

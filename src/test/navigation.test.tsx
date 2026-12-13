@@ -16,6 +16,8 @@ test('the navigation links to today and the archive, and both dialogs restore fo
   render(<Theatre><p>Game</p></Theatre>)
   expect(screen.getByRole('link', { name: 'Snubbed' }).getAttribute('href')).toBe('/')
   expect(screen.getByRole('link', { name: 'Archive' }).getAttribute('href')).toBe('/archive')
+  const credit = within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Powered by Cloud on Better Stack' })
+  expect(credit.getAttribute('href')).toBe('https://betterstack.com/cloud')
   const controls = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== 'more')
   expect(controls.map((entry) => entry.label)).toEqual(expect.arrayContaining(['Stats', 'How to play']))
   for (const [label, close] of [['How to play', 'Got it'], ['Stats', 'Close']]) {

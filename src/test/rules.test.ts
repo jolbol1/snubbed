@@ -83,7 +83,7 @@ test('dates and streaks', () => {
 })
 
 test('the share text gives nothing away', () => {
-  const text = shareText({ ...togglePick(allFound(), 3), answers }, puzzle, 'https://example.com')
+  const text = shareText({ ...togglePick(allFound(), 3), answers }, puzzle)
   expect(text).toContain('🟨🟨🟨🟨🟨 🏆')
   expect(text).not.toContain('N3')
 })

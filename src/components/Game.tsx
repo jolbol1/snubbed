@@ -19,7 +19,6 @@ import {
   dayName,
   foundCount,
   hintLabel,
-  localDate,
   missesLeft,
   pickedWinner,
   scoreParts,
@@ -33,6 +32,7 @@ import { pickNominee, sessionFor } from '../game/session'
 import { play } from '../game/play'
 import { goToToday } from '../game/today'
 import { puzzleOptions } from '../queries'
+import { puzzlePath } from '../seo'
 import { Icon, PrizeEnvelope, Star } from './art'
 import { GuessForm } from './GuessForm'
 import { NomineeRow } from './NomineeRow'
@@ -275,10 +275,11 @@ function Verdict({ session, puzzle, isToday }: { session: Session; puzzle: Publi
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
   const share = async () => {
-    const text = shareText(session, puzzle, session.date === localDate() ? location.origin : `${location.origin}/play/${session.date}`)
+    const url = location.origin + puzzlePath(session.date)
+    const text = shareText(session, puzzle)
     try {
-      if (onPhone()) return await navigator.share({ text })
-      await navigator.clipboard.writeText(text)
+      if (onPhone()) return await navigator.share({ text, url })
+      await navigator.clipboard.writeText(text + '\n' + url)
       setCopied('done')
     } catch (error) {
       if ((error as Error).name !== 'AbortError') setCopied('failed')

@@ -49,8 +49,16 @@ The browser keeps the attempt token, progress and statistics in local storage. E
 | `npm test` | Run the tests (needs the data) |
 | `npm run test:browser` | Run isolated Chromium checks after `npx playwright install chromium` |
 | `npm run build` | Build for production (needs the data) |
+| `node scripts/check-seo.mjs` | Check the production build’s search metadata, icons, sitemap and social cards. Add `--live` to check the deployed site |
+| `node scripts/icons.mjs` | Regenerate the PNG and ICO favicon fallbacks from the shooting-star SVG |
 
 Built with [TanStack Start](https://tanstack.com/start) and [ui-sdk](https://ui-sdk.dev).
+
+## Sharing and search
+
+Every result links to its dated game, so the challenge stays the same after midnight. The server renders 1200 × 630 JPEG cards at `/og/home.jpg`, `/og/archive.jpg` and `/og/YYYY-MM-DD.jpg`. Dated cards use only public puzzle information. The sitemap expands each day at midnight UTC. Change the production origin in `src/seo.ts`, the sitemap reference in `public/robots.txt` and the host configuration and tests together if the domain moves.
+
+The hosting badge uses the official [Better Stack wordmark](https://betterstack.com/docs/brand/). The game and its sharing images use Newsreader and DM Sans, distributed under the SIL Open Font License.
 
 ## Photo credits
 

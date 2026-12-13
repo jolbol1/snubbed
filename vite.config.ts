@@ -7,6 +7,8 @@ import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 const config = defineConfig({
+  optimizeDeps: { exclude: ['@napi-rs/canvas'] },
+  ssr: { external: ['@napi-rs/canvas'] },
   environments: {
     client: {
       build: {
