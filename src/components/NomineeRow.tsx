@@ -1,11 +1,7 @@
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Toggle } from '@ui-sdk/react/toggle'
-import { hintCost, hintLabel, hintLine, rowPoints, type HintKey, type PublicPuzzle, type Session } from '../game/rules'
+import { hintCost, hintLabel, hintLine, rowPoints, spokenHint, type HintKey, type PublicPuzzle, type Session } from '../game/rules'
 import { Envelope, Icon, Star } from './art'
-
-/** "S____ o_ D____" read aloud as "S, 5 letters, …" rather than a run of underscores. */
-const spoken = (letters: string) =>
-  letters.replace(/(\S)(_+)/g, (_, first: string, blanks: string) => `${first}, ${blanks.length + 1} letters,`)
 
 export function NomineeRow({
   index,
@@ -21,7 +17,7 @@ export function NomineeRow({
   puzzle: PublicPuzzle
   session: Session
   pending: boolean
-  onHint: (key: string) => void
+  onHint: (key: HintKey) => void
   onPick: () => void
 }) {
   const found = session.found[index]
@@ -61,7 +57,7 @@ export function NomineeRow({
             {revealed.letters && (
               <p className="row-name">
                 <span className="sr-only">
-                  {hintLabel('letters', puzzle.type, puzzle.medium)}: {spoken(revealed.letters)}
+                  {hintLabel('letters', puzzle.type, puzzle.medium)}: {spokenHint('letters', revealed.letters)}
                 </span>
                 <span className="row-letters" aria-hidden="true">
                   {revealed.letters}
@@ -82,7 +78,7 @@ export function NomineeRow({
       )}
       {!shown && session.phase === 'playing' && left.length > 0 && (
         <Popover presentation="auto">
-          <PopoverTrigger className="row-btn">
+          <PopoverTrigger disabled={pending} className="row-btn">
             <Icon name="bulb" />
             <span>
               Hint <span className="sr-only">for {name}</span>
@@ -108,7 +104,7 @@ export function NomineeRow({
         </Popover>
       )}
       {found && !done && (
-        <Toggle className="row-btn pick" pressed={session.pick === index} onPressedChange={onPick}>
+        <Toggle disabled={pending} className="row-btn pick" pressed={session.pick === index} onPressedChange={onPick}>
           <Star /> {session.pick === index ? (
             'Your pick'
           ) : (

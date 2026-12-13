@@ -12,7 +12,7 @@ import {
   ComboboxList,
 } from '@ui-sdk/react/combobox'
 import type { PublicPuzzle } from '../game/rules'
-import { fold, matchScore } from '../game/search'
+import { fold } from '../game/search'
 import { searchOptions } from '../queries'
 import { Icon } from './art'
 
@@ -43,8 +43,10 @@ export function GuessForm({
   const [labels] = useState(() => new Map<string, string>())
   const [debounced] = useDebouncedValue(query, { wait: 120 })
   const search = useQuery(searchOptions(puzzle.type, puzzle.medium, debounced))
-  // While the next results load, the last ones stand in, less any that no longer match.
-  const matches = (search.data ?? []).filter((n) => matchScore(fold(n.label), fold(query)))
+  const normalized = fold(query)
+  const short = normalized.length < 2
+  const waiting = !short && (fold(debounced) !== normalized || search.isFetching)
+  const matches = !short && !waiting ? search.data ?? [] : []
   const names = matches.filter((n) => !guessed.includes(n.value))
   for (const n of names) labels.set(n.value, n.label)
   const label = `Guess ${askFor(puzzle)}`
@@ -55,9 +57,10 @@ export function GuessForm({
   const submit = () => {
     if (pending) return
     // A name typed out in full counts without choosing it from the list.
-    const named = matches.filter((n) => fold(n.label) === fold(query))
-    const id = picked ?? (named.length ? named : matches).filter((n, _, all) => all.length === 1 && !guessed.includes(n.value))[0]?.value
-    if (query.trim().length < 2 || !id) {
+    const named = matches.filter((n) => fold(n.label) === normalized)
+    const candidates = named.length ? named : matches
+    const id = picked ?? (candidates.length === 1 ? candidates[0].value : null)
+    if (short || !id || guessed.includes(id)) {
       if (search.isError) search.refetch()
       input.current?.focus()
       setOpen(true)
@@ -86,6 +89,7 @@ export function GuessForm({
     >
       <Combobox
         items={names}
+        status={waiting ? 'loading' : !short && search.isError ? 'error' : 'idle'}
         filter={false}
         autoHighlight
         value={picked}
@@ -108,14 +112,14 @@ export function GuessForm({
         </div>
         <ComboboxContent className="guess-list">
           <ComboboxEmpty>
-            {query.trim().length < 2
+            {short
               ? 'Type two letters or more.'
               : matches.length
                 ? 'You’ve already guessed that one.'
-                : search.isError
-                  ? 'Couldn’t check the guest list. Check your connection.'
-                  : search.isFetching || search.isPlaceholderData || debounced !== query
-                    ? 'Checking the guest list…'
+                : waiting
+                  ? 'Checking the guest list…'
+                  : search.isError
+                    ? 'Couldn’t check the guest list. Check your connection.'
                     : 'Not on the guest list. That won’t cost you a miss.'}
           </ComboboxEmpty>
           <ComboboxList>

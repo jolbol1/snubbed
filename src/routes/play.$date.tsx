@@ -3,7 +3,8 @@ import { ClientOnly, createFileRoute, notFound } from '@tanstack/react-router'
 import { Game } from '../components/Game'
 import { Problem } from '../components/Problem'
 import { Waiting } from '../components/Theatre'
-import { LAUNCH, isDate, latestDate, localDate } from '../game/rules'
+import { LAUNCH, isDate, latestDate } from '../game/rules'
+import { useCalendarDay } from '../game/today'
 import { puzzleOptions } from '../queries'
 
 export const Route = createFileRoute('/play/$date')({
@@ -26,7 +27,7 @@ function PastNight() {
 }
 
 function NightGame({ date }: { date: string }) {
-  const today = localDate()
+  const today = useCalendarDay()
   // Only the browser knows the player's date; the server lets in anything that's begun somewhere.
   if (date > today) return <Problem title="Not yet" text="This one hasn’t started where you are. Come back after midnight." />
   return <Game date={date} today={today} />

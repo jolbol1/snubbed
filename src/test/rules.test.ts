@@ -2,6 +2,10 @@ import { expect, test } from 'vitest'
 import {
   MAX_MISSES,
   addDays,
+  applyGuess,
+  applyHint,
+  leaveEarly,
+  togglePick,
   hintCost,
   hintLine,
   newSession,
@@ -12,7 +16,7 @@ import {
   shareText,
   type PublicPuzzle,
 } from '../game/rules'
-import { applyGuess, applyHint, leaveEarly, summarise, togglePick } from '../game/session'
+import { summarise } from '../game/session'
 
 const puzzle: PublicPuzzle = {
   date: '2026-12-11', number: 11, show: 'oscars', category: 'Best Actor', type: 'actor', medium: 'film', nth: 87, year: 2015,

@@ -24,13 +24,15 @@ import {
   pickedWinner,
   scoreParts,
   shareText,
-  type HintKey,
+  spokenHint,
+  type Turn,
   type PublicPuzzle,
   type Session,
 } from '../game/rules'
-import { applyGuess, applyHint, finish, leaveEarly, sessionFor, togglePick } from '../game/session'
+import { pickNominee, sessionFor } from '../game/session'
+import { play } from '../game/play'
+import { goToToday } from '../game/today'
 import { puzzleOptions } from '../queries'
-import { openEnvelope, revealHint, submitGuess } from '../server/api'
 import { Icon, PrizeEnvelope, Star } from './art'
 import { GuessForm } from './GuessForm'
 import { NomineeRow } from './NomineeRow'
@@ -39,15 +41,20 @@ import { Ticket } from './Ticket'
 const REVEAL = 1450
 
 export function Game({ date, today }: { date: string; today: string }) {
-  const { data: puzzle } = useSuspenseQuery(puzzleOptions(date))
+  const { data: current } = useSuspenseQuery(puzzleOptions(date))
   const store = sessionFor(date)
   const saved = useStore(store, (s) => s)
+  const puzzle = saved.final?.puzzle ?? current
   const rows = puzzle.rows.length
 
   // The winner gets a moment alone before the score and the rest of the names.
-  const [revealing, setRevealing] = useState(false)
-  const reveal = useRef(0)
-  useEffect(() => () => clearTimeout(reveal.current), [])
+  const [animate, setAnimate] = useState(false)
+  const revealing = animate && saved.phase === 'done'
+  useEffect(() => {
+    if (!revealing) return
+    const timer = window.setTimeout(() => setAnimate(false), REVEAL)
+    return () => clearTimeout(timer)
+  }, [revealing])
   const session: Session = revealing ? { ...saved, phase: 'picking', answers: null } : saved
 
   // Keep mobile controls still until a tap outside the keyboard has finished.
@@ -60,25 +67,18 @@ export function Game({ date, today }: { date: string; today: string }) {
     else release.current = window.setTimeout(() => setTypingNow(false), 300)
   }
 
-  const guess = useMutation({
-    mutationFn: (id: string) => submitGuess({ data: { date, id } }),
-    onSuccess: (outcome) => store.setState((s) => applyGuess(s, outcome, rows)),
+  const move = useMutation({
+    mutationFn: (turn: Turn) => play(date, turn),
+    onMutate: (turn) => setAnimate(turn.kind === 'open' && !matchMedia('(prefers-reduced-motion: reduce)').matches),
+    onError: () => setAnimate(false),
   })
-  const hint = useMutation({
-    mutationFn: (input: { row: number; key: string }) => revealHint({ data: { date, ...input } }),
-    onSuccess: (value, input) => store.setState((s) => applyHint(s, input.row, input.key, value)),
-  })
-  const envelope = useMutation({
-    mutationFn: () => openEnvelope({ data: { date } }),
-    onSuccess: (answers) => {
-      const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-      if (!still) setRevealing(true)
-      store.setState((s) => finish(s, answers, puzzle))
-      if (!still) reveal.current = window.setTimeout(() => setRevealing(false), REVEAL)
-    },
-  })
-  const [latest] = [guess, hint, envelope].sort((a, b) => b.submittedAt - a.submittedAt)
-
+  const opening = revealing || (move.isPending && move.variables.kind === 'open')
+  const hint = move.isSuccess && move.variables.kind === 'hint' && session.phase === 'playing' ? move.variables : null
+  const value = hint && session.hints[`${hint.row}:${hint.key}`]
+  const winner = saved.answers?.find((a) => a.winner)?.name
+  const announcement = hint && value
+    ? `Nominee ${hint.row + 1}. ${hintLabel(hint.key, puzzle.type, puzzle.medium)}: ${spokenHint(hint.key, value)}`
+    : null
   const { phase } = session
   const count = foundCount(session)
 
@@ -92,20 +92,20 @@ export function Game({ date, today }: { date: string; today: string }) {
               <GuessForm
                 puzzle={puzzle}
                 guessed={session.guesses.map((g) => g.id)}
-                pending={guess.isPending}
-                onGuess={(id) => guess.mutateAsync(id)}
+                pending={move.isPending}
+                onGuess={(id) => move.mutateAsync({ kind: 'guess', id })}
                 onTyping={setTyping}
               />
-              <LastGuess session={session} rows={rows} fresh={guess.isSuccess} />
+              <LastGuess session={session} rows={rows} fresh={move.isSuccess && move.variables.kind === 'guess'} />
             </>
           )}
-          {phase === 'picking' && <Picking session={session} rows={rows} revealing={revealing} />}
-          {latest.isError && (
+          {phase === 'picking' && !opening && <Picking session={session} rows={rows} />}
+          {opening && <p className="opening">{revealing ? 'The envelope is open.' : 'Opening the envelope…'}</p>}
+          {move.isError && phase !== 'done' && (
             <p className="problem" role="alert">That didn’t go through. Check your connection and try again.</p>
           )}
           <p className="sr-only" role="status">
-            {hint.isSuccess && `Nominee ${hint.variables.row + 1}. ${hintLabel(hint.variables.key as HintKey, puzzle.type, puzzle.medium)}: ${hint.data}`}
-            {revealing && `The winner is ${saved.answers?.find((a) => a.winner)?.name}`}
+            {revealing && winner ? `The winner is ${winner}` : announcement}
           </p>
         </div>
 
@@ -125,9 +125,9 @@ export function Game({ date, today }: { date: string; today: string }) {
                 row={row}
                 puzzle={puzzle}
                 session={session}
-                pending={hint.isPending}
-                onHint={(key) => hint.mutate({ row: i, key })}
-                onPick={() => store.setState((s) => togglePick(s, i))}
+                pending={move.isPending || revealing}
+                onHint={(key) => move.mutate({ kind: 'hint', row: i, key })}
+                onPick={() => pickNominee(date, i)}
               />
             ))}
           </ol>
@@ -135,14 +135,14 @@ export function Game({ date, today }: { date: string; today: string }) {
 
         <aside className="summary" aria-label="Score and winner">
           {phase !== 'done' && <Score total={scoreParts(session, puzzle).total} left={missesLeft(session)} />}
-          <TopSpot session={saved} revealing={revealing} pending={envelope.isPending} onOpen={() => envelope.mutate()} />
+          <TopSpot session={saved} revealing={revealing} pending={opening} onOpen={() => move.mutate({ kind: 'open', pick: session.pick })} />
           {phase === 'done' && <Verdict session={session} puzzle={puzzle} isToday={date === today} />}
         </aside>
 
         {session.guesses.length > 0 && (
           <div className="extras">
             <Misses session={session} />
-            {phase === 'playing' && <LeaveEarly onLeave={() => store.setState(leaveEarly)} />}
+            {phase === 'playing' && <LeaveEarly pending={move.isPending} onLeave={() => move.mutate({ kind: 'leave' })} />}
           </div>
         )}
       </div>
@@ -245,7 +245,7 @@ function TopSpot({
   )
 }
 
-function Picking({ session, rows, revealing }: { session: Session; rows: number; revealing: boolean }) {
+function Picking({ session, rows }: { session: Session; rows: number }) {
   const found = foundCount(session)
   const spare = missesLeft(session)
   const why =
@@ -254,7 +254,7 @@ function Picking({ session, rows, revealing }: { session: Session; rows: number;
   const message = useRef<HTMLParagraphElement>(null)
   useEffect(() => message.current?.focus({ preventScroll: true }), [])
   return (
-    <div className="picking" data-revealing={revealing || undefined}>
+    <div className="picking">
       <p role="status" ref={message} tabIndex={-1}>
         <b>{why}</b>{' '}
         {picked
@@ -286,9 +286,10 @@ function Verdict({ session, puzzle, isToday }: { session: Session; puzzle: Publi
   }
   return (
     <div className="verdict">
-      <h2 ref={heading} tabIndex={-1}>
+      <h2 ref={heading} tabIndex={-1} aria-describedby="winner-summary">
         {parts.total} <span>out of 1,000</span>
       </h2>
+      <p className="sr-only" id="winner-summary">The winner is {session.answers?.find((a) => a.winner)?.name}.</p>
       <dl>
         <div>
           <dt>
@@ -301,7 +302,7 @@ function Verdict({ session, puzzle, isToday }: { session: Session; puzzle: Publi
           <dd>{parts.winner}</dd>
         </div>
         <div>
-          <dt>{parts.swept ? `${missesLeft(session)} misses unused` : 'Full sweep bonus'}</dt>
+          <dt>{parts.swept ? `${missesLeft(session)} ${missesLeft(session) === 1 ? 'miss' : 'misses'} unused` : 'Full sweep bonus'}</dt>
           <dd>{parts.misses}</dd>
         </div>
       </dl>
@@ -315,19 +316,19 @@ function Verdict({ session, puzzle, isToday }: { session: Session; puzzle: Publi
         </Link>
       </div>
       {copied === 'failed' && <p role="alert">Your browser blocked sharing.</p>}
-      {isToday && <p>The next ceremony starts at midnight.</p>}
+      {isToday ? <p>The next ceremony starts at midnight.</p> : <p><Link to="/" onClick={goToToday}>Play today’s game</Link></p>}
     </div>
   )
 }
 
-function LeaveEarly({ onLeave }: { onLeave: () => void }) {
+function LeaveEarly({ pending, onLeave }: { pending: boolean; onLeave: () => void }) {
   return (
     <AlertDialog
       onOpenChange={(open, details) => {
         if (!open && details.returnValue === 'confirm') onLeave()
       }}
     >
-      <AlertDialogTrigger className="btn-quiet">Give up</AlertDialogTrigger>
+      <AlertDialogTrigger className="btn-quiet" disabled={pending}>Give up</AlertDialogTrigger>
       <AlertDialogBackdrop />
       <AlertDialogContent className="dialog">
         <AlertDialogTitle>Leave the ceremony early?</AlertDialogTitle>

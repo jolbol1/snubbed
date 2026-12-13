@@ -7,8 +7,22 @@ import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 const config = defineConfig({
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: { groups: [{ name: 'react', test: /node_modules\/(react|react-dom|scheduler)\// }] },
+          },
+        },
+      },
+    },
+  },
+  server: {
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.snubbed.local/**', '**/src/data/**', '**/scripts/.cache/**', '**/scripts/schedule.lock.json'] },
+  },
   resolve: { tsconfigPaths: true },
-  plugins: [devtools(), tailwindcss(), tanstackStart(), viteReact()],
+  plugins: [!process.env.SNUBBED_BROWSER_TEST && devtools(), tailwindcss(), tanstackStart(), viteReact()],
 })
 
 export default config

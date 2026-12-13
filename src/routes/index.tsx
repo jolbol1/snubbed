@@ -17,6 +17,6 @@ function Tonight() {
 }
 
 function TonightGame() {
-  const today = useToday()
-  return <Game key={today} date={today} today={today} />
+  const { date, today } = useToday()
+  return <Game key={date} date={date} today={today} />
 }

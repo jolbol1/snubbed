@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 
-const CACHE = new URL('./.cache/', import.meta.url).pathname
+const CACHE = fileURLToPath(new URL('./.cache/', import.meta.url))
 fs.mkdirSync(CACHE, { recursive: true })
 const UA = { 'User-Agent': 'award-nominee-game-builder/0.1' }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

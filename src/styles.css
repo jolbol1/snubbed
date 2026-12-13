@@ -383,6 +383,7 @@ nav > a[aria-current], nav > a:hover, .nav-link:hover, .btn-quiet:hover {
 .winner-copy b { color: var(--ink); }
 .winner-copy h2 + p, .winner-copy p + h2 { margin-top: 7px; }
 .btn-open { margin: 20px auto 0; width: 100%; }
+.opening { color: var(--soft); margin: 8px 0 16px; }
 .picking { margin-bottom: 24px; text-wrap: pretty; }
 .picking p { color: var(--soft); }
 .picking b { display: block; color: var(--ink); font-size: 18px; }
@@ -574,7 +575,7 @@ nav > a[aria-current], nav > a:hover, .nav-link:hover, .btn-quiet:hover {
   .row-clues span:first-child, .row-name { font-size: 16px; }
   .row-line, .row-clues, .row-work { font-size: 13px; }
   .row-points { font-size: 12px; }
-  .row-btn { font-size: 14px; min-width: 70px; padding: 0 8px; height: 37px; gap: 4px; }
+  .row-btn { font-size: 14px; min-width: 70px; padding: 0 8px; height: 44px; gap: 4px; }
   .top-spot, [data-phase="done"] .top-spot {
     grid-area: prize;
     margin-top: 16px;
@@ -596,7 +597,7 @@ nav > a[aria-current], nav > a:hover, .nav-link:hover, .btn-quiet:hover {
   .btn-open { grid-column: 1 / -1; margin: 0; }
   .picking { margin-bottom: 0; }
   [data-phase="picking"] .play { grid-template-areas: 'entry' 'prize' 'score' 'ballot' 'extras'; }
-  [data-phase="done"] .play { grid-template-areas: 'prize' 'verdict' 'ballot' 'extras'; }
+  [data-phase="done"] .play { grid-template-areas: 'entry' 'prize' 'verdict' 'ballot' 'extras'; }
   [data-phase="done"] .top-spot { margin: 0; }
   .verdict { grid-area: verdict; border: none; padding: 14px 0 24px; }
   .verdict dl { margin: 6px 0 14px; gap: 3px; }
@@ -667,8 +668,8 @@ nav > a[aria-current], nav > a:hover, .nav-link:hover, .btn-quiet:hover {
   .play { margin-top: 14px; }
   .scoreboard { padding-block: 8px 10px; }
   .roll-call { padding-bottom: 3px; }
-  .game[data-rows] .row { min-height: max(48px, 7.35svh); padding-block: 3px; }
-  .game[data-rows="6"] .row { min-height: 47px; }
+  .game[data-rows="5"] .row { min-height: max(48px, 7.35svh); padding-block: 2px; }
+  .game[data-rows="6"] .row { min-height: 47px; padding-block: 1px; }
   .game:not([data-rows="5"]) .winner-copy p span { display: none; }
   .game:not([data-rows="5"]) .prize { max-height: 44px; }
   .top-spot { margin-top: 10px; padding-block: 7px; }
@@ -697,4 +698,31 @@ nav > a[aria-current], nav > a:hover, .nav-link:hover, .btn-quiet:hover {
   .top-spot { padding-block: 4px; }
   .winner-copy p span { display: none; }
   .prize { max-height: 43px; }
+}
+
+@media (max-width: 760px) and (max-height: 750px) {
+  .game:is([data-rows="7"], [data-rows="8"]) {
+    & .row { min-height: 45px; padding-block: 0; gap: 6px; }
+    & .billing-copy { padding-block: 5px; }
+    & .billing { min-height: 88px; }
+    & .ticket h1 { font-size: min(6.7cqw, 28px); margin-block: .15em .1em; }
+    & .play { margin-top: 10px; }
+    & .scoreboard { padding-block: 5px 6px; }
+    & .roll-call h2 { font-size: 21px; }
+    & .row-clues { margin: 0; line-height: 1.12; }
+    & .row-clues span:first-child { font-size: 14px; }
+    & .last-guess:not(:empty) { padding-top: 3px; }
+  }
+}
+@media (max-width: 760px) and (max-height: 620px) {
+  .shell:has(.game[data-rows="8"]) .masthead { height: 44px; }
+  .game[data-rows="8"] {
+    & .billing { min-height: 62px; }
+    & .ticket h1 { font-size: min(6cqw, 22px); margin-bottom: 0; }
+    & .ceremony { display: none; }
+    & .scoreboard { padding-block: 3px; }
+    & .play { margin-top: 6px; }
+    & .roll-call { padding-bottom: 0; }
+    & .roll-call h2 { font-size: 18px; }
+  }
 }

@@ -38,6 +38,7 @@ const pools = poolData as { people: Pool; works: Pool; songs: Pool }
 const folded = new Map(Object.values(pools).map((pool) => [pool, pool.map((item) => ({ item, text: fold(item.name) }))]))
 
 export const totalPuzzles = schedule.length
+export const catalog = () => ({ puzzles: [...puzzles.values()], schedule, pools })
 
 const poolFor = (type: NomineeType): Pool =>
   type === 'song' ? pools.songs : type === 'work' ? pools.works : pools.people
@@ -83,7 +84,7 @@ export function checkGuess(date: string, id: string) {
     const { name, work } = puzzle.nominees[row]
     return { hit: true as const, row, id, name, work }
   }
-  const name = poolFor(puzzle.type).find((x) => x.id === id)?.name
+  const name = poolFor(puzzle.type).find((x) => x.id === id && (!x.on || x.on.includes(puzzle.medium)))?.name
   if (!name) throw new Error('Unknown guess')
   return { hit: false as const, id, name }
 }

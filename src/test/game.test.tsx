@@ -5,7 +5,9 @@ import { createAgent } from '@ui-sdk/react/agent'
 import { Suspense, type ReactNode } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { Game } from '../components/Game'
-import type { PublicPuzzle } from '../game/rules'
+import { newSession, type PublicPuzzle, type Session, type Turn } from '../game/rules'
+import { advance } from '../server/attempts.server'
+import { submitTurn } from '../server/api'
 
 const names = ['Steve Carell', 'Bradley Cooper', 'Benedict Cumberbatch', 'Michael Keaton', 'Eddie Redmayne']
 const puzzle: Omit<PublicPuzzle, 'date'> = {
@@ -14,17 +16,27 @@ const puzzle: Omit<PublicPuzzle, 'date'> = {
 }
 
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: ReactNode }) => <a href="/archive">{children}</a> }))
+const sessions = new Map<string, Session>()
 vi.mock('../server/api', () => ({
   getPuzzle: ({ data }: { data: { date: string } }) => Promise.resolve({ ...puzzle, date: data.date }),
   getArchive: vi.fn(),
   searchNames: ({ data }: { data: { query: string } }) =>
     Promise.resolve([...names, 'Jake Gyllenhaal'].filter((n) => n.toLowerCase().includes(data.query.toLowerCase())).map((n) => ({ value: n, label: n }))),
-  submitGuess: ({ data }: { data: { id: string } }) => {
-    const row = names.indexOf(data.id)
-    return Promise.resolve(row < 0 ? { hit: false, id: data.id, name: data.id } : { hit: true, row, id: data.id, name: data.id, work: 'A film' })
+  submitTurn: vi.fn(async ({ data }: { data: { date: string; turn: Turn } }) => {
+    const prior = sessions.get(data.date) ?? newSession(data.date)
+    const state = { ...advance(prior, data.turn), version: (prior.version ?? 0) + 1 }
+    sessions.set(data.date, state)
+    return state
+  }),
+}))
+vi.mock('../server/puzzles.server', () => ({
+  publicPuzzle: (date: string) => ({ ...puzzle, date }),
+  checkGuess: (_date: string, id: string) => {
+    const row = names.indexOf(id)
+    return row < 0 ? { hit: false, id, name: id } : { hit: true, row, id, name: id, work: 'A film' }
   },
-  revealHint: () => Promise.resolve('E.R.'),
-  openEnvelope: () => Promise.resolve(names.map((name) => ({ id: name, name, work: 'A film', winner: name === 'Eddie Redmayne' }))),
+  hintValue: () => 'E.R.',
+  answersFor: () => names.map((name) => ({ id: name, name, work: 'A film', winner: name === 'Eddie Redmayne' })),
 }))
 
 const agent = createAgent()
@@ -107,4 +119,38 @@ test('giving up asks first, and staying changes nothing', async () => {
   await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull())
   await userEvent.click(screen.getByRole('button', { name: 'Open with no pick' }))
   expect(await screen.findByRole('heading', { name: /120 out of 1,000/ })).toBeTruthy()
+})
+
+test('an unconfirmed agent cannot open the envelope, and a failed attempt leaves the pick editable', async () => {
+  await guess(names[0])
+  await userEvent.click(screen.getByRole('button', { name: 'Give up' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Leave now', hidden: true }))
+  const button = await screen.findByRole('button', { name: 'Open with no pick' })
+  const refused = await agent.act({ steps: [{ ref: 'Open with no pick', action: 'press' }] })
+  expect(refused.ok).toBe(false)
+  expect(button.isConnected).toBe(true)
+  vi.mocked(submitTurn).mockRejectedValueOnce(new Error('offline'))
+  await userEvent.click(button)
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: /Pick to win/ }))
+  const accepted = createAgent({ allow: step => !!step.confirm })
+  await act(async () => {
+    const result = await accepted.act({ steps: [{ ref: 'Open the envelope', action: 'press' }] })
+    expect(result.ok, result.error?.message).toBe(true)
+  })
+  const heading = await screen.findByRole('heading', { name: /120 out of 1,000/ })
+  expect(document.getElementById(heading.getAttribute('aria-describedby')!)?.textContent).toContain(names[4])
+})
+
+test('a failed guess restores the selection and does not charge the player', async () => {
+  const input = screen.getByRole('combobox') as HTMLInputElement
+  await userEvent.type(input, names[1])
+  await userEvent.click(await screen.findByRole('option', { name: names[1], hidden: true }))
+  vi.mocked(submitTurn).mockRejectedValueOnce(new Error('offline'))
+  await userEvent.click(screen.getByRole('button', { name: 'Guess' }))
+  await screen.findByRole('alert')
+  expect(input.value).toBe(names[1])
+  expect(screen.getByText(/misses left/).textContent).toBe('10 misses left')
+  await userEvent.click(screen.getByRole('button', { name: 'Guess' }))
+  expect(await screen.findByText('1 of 5 found')).toBeTruthy()
 })

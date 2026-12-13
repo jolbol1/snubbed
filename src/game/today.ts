@@ -1,33 +1,44 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Store, useStore } from '@tanstack/react-store'
-import { localDate } from './rules'
+import { hasStarted, localDate } from './rules'
 import { sessionFor } from './session'
 
-const store = new Store(localDate())
+const active = new Store(localDate())
+export const goToToday = () => active.setState(() => localDate())
 
-/** Moves the game on to the player's current date. */
-export const goToToday = () => store.setState(() => localDate())
-
-const midGame = () => {
-  const { phase, guesses, hints } = sessionFor(store.state).state
-  return phase !== 'done' && (guesses.length > 0 || Object.keys(hints).length > 0)
-}
-
-/** Today's date, kept right in a tab left open overnight. A game in progress is left alone. */
-export function useToday() {
+export function useCalendarDay() {
+  const [day, setDay] = useState(localDate)
   useEffect(() => {
+    let timer: number
     const check = () => {
-      if (store.state !== localDate() && !midGame()) goToToday()
+      const now = new Date()
+      const next = new Date(now)
+      next.setHours(24, 0, 0, 0)
+      setDay(localDate(now))
+      clearTimeout(timer)
+      timer = window.setTimeout(check, next.getTime() - now.getTime())
     }
     check()
     document.addEventListener('visibilitychange', check)
     addEventListener('focus', check)
     addEventListener('pageshow', check)
     return () => {
+      clearTimeout(timer)
       document.removeEventListener('visibilitychange', check)
       removeEventListener('focus', check)
       removeEventListener('pageshow', check)
     }
   }, [])
-  return useStore(store, (date) => date)
+  return day
+}
+
+export function useToday() {
+  const today = useCalendarDay()
+  const date = useStore(active, (value) => value)
+  useEffect(() => {
+    if (date === today) return
+    const game = sessionFor(date).state
+    if (game.phase === 'done' || !hasStarted(game)) goToToday()
+  }, [date, today])
+  return { date, today }
 }

@@ -1,14 +1,5 @@
 import { Store } from '@tanstack/react-store'
-import {
-  foundCount,
-  missesLeft,
-  newSession,
-  scoreParts,
-  type Answer,
-  type Guess,
-  type PublicPuzzle,
-  type Session,
-} from './rules'
+import { foundCount, hasStarted, newSession, togglePick, type Session } from './rules'
 
 export interface Result {
   score: number
@@ -44,80 +35,80 @@ const sessions = new Map<string, Store<Session>>()
 
 const load = (date: string): Session => {
   const saved = read<Partial<Session>>(sessionKey(date), {})
-  return Array.isArray(saved.guesses) && saved.found && saved.hints ? { ...newSession(date), ...saved } : newSession(date)
+  if (!Array.isArray(saved.guesses) || !saved.found || !saved.hints) return newSession(date)
+  const state = { ...newSession(date), ...saved, date }
+  if (state.phase === 'done' && !state.final) state.recordedTotal = read<Results>(RESULTS, {})[date]?.score
+  return state
 }
 
 export function sessionFor(date: string) {
-  let store = sessions.get(date)
-  if (!store) {
-    store = new Store<Session>(load(date))
-    const created = store
-    created.subscribe(() => {
-      // Another tab may have finished this game; nothing here should undo that.
-      const saved = load(date)
-      if (saved.phase === 'done' && created.state.phase !== 'done') created.setState(() => saved)
-      else write(sessionKey(date), created.state)
-    })
-    sessions.set(date, created)
-  }
-  return store
+  if (!sessions.has(date)) sessions.set(date, new Store<Session>(load(date)))
+  return sessions.get(date)!
 }
 
 let results: Store<Results> | undefined
 export const resultsStore = () => (results ??= new Store<Results>(read<Results>(RESULTS, {})))
 
-// Keeps tabs in step, so one can't overwrite what another has saved.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', ({ key }) => {
-    if (key === RESULTS) results?.setState(() => read<Results>(RESULTS, {}))
-    for (const [date, store] of sessions) if (key === sessionKey(date)) store.setState(() => load(date))
+    if (key === null || key === RESULTS) results?.setState(() => read<Results>(RESULTS, {}))
+    for (const [date, store] of sessions) {
+      if (key === null || key === sessionKey(date)) store.setState(() => load(date))
+    }
+    if (key === null) tokens.clear()
   })
 }
 
-export function applyGuess(
-  state: Session,
-  outcome: { hit: boolean; id: string; name: string; row?: number; work?: string },
-  rows: number,
-): Session {
-  if (state.phase !== 'playing' || state.guesses.some((g) => g.id === outcome.id)) return state
-  const guess: Guess = {
-    id: outcome.id,
-    name: outcome.name,
-    row: outcome.hit ? outcome.row! : null,
-  }
-  const next: Session = { ...state, guesses: [...state.guesses, guess] }
-  if (outcome.hit) next.found = { ...state.found, [outcome.row!]: { id: outcome.id, name: outcome.name, work: outcome.work ?? '' } }
-  if (foundCount(next) === rows || missesLeft(next) === 0) next.phase = 'picking'
-  return next
+const tokens = new Map<string, string>()
+const exclusive = <T,>(action: () => T): Promise<T> =>
+  navigator.locks ? navigator.locks.request('snubbed:save', action) : Promise.resolve(action())
+
+export function attemptToken(date: string) {
+  return exclusive(() => {
+    const key = `snubbed:attempt:${date}`
+    const token = read<{ id?: string }>(key, {}).id ?? tokens.get(date) ?? crypto.randomUUID()
+    tokens.set(date, token)
+    write(key, { id: token })
+    return token
+  })
 }
 
-// A hint that arrives after its nominee has been found is too late to charge for.
-export const applyHint = (state: Session, row: number, key: string, value: string): Session =>
-  state.found[row] ? state : { ...state, hints: { ...state.hints, [`${row}:${key}`]: value } }
+function latest(date: string) {
+  const stored = load(date)
+  const current = sessionFor(date).state
+  if (current.phase === 'done') return current
+  return stored.phase === 'done' || (stored.version ?? 0) > (current.version ?? 0) ? stored : current
+}
 
-export const togglePick = (state: Session, row: number): Session =>
-  state.phase === 'done' || !state.found[row] ? state : { ...state, pick: state.pick === row ? null : row }
+function publish(state: Session) {
+  write(sessionKey(state.date), state)
+  sessionFor(state.date).setState(() => state)
+}
 
-export const leaveEarly = (state: Session): Session =>
-  state.phase === 'playing' ? { ...state, phase: 'picking' } : state
+export function pickNominee(date: string, row: number) {
+  return exclusive(() => publish(togglePick(latest(date), row)))
+}
 
-export function finish(state: Session, answers: Answer[], puzzle: PublicPuzzle): Session {
-  const done: Session = { ...state, phase: 'done', answers }
-  const parts = scoreParts(done, puzzle)
-  const store = resultsStore()
-  store.setState((all) => ({
-    ...all,
-    ...read<Results>(RESULTS, {}),
-    [state.date]: {
-      score: parts.total,
-      found: foundCount(done),
-      rows: puzzle.rows.length,
-      winner: parts.winner > 0,
-      live: done.live,
-    },
-  }))
-  write(RESULTS, store.state)
-  return done
+export function saveTurn(next: Session, startedToday: boolean) {
+  return exclusive(() => {
+    const { date } = next
+    const current = latest(date)
+    if (current.phase === 'done' || (current.version ?? 0) > (next.version ?? 0)) {
+      sessionFor(date).setState(() => current)
+      return
+    }
+    const live = hasStarted(current) ? current.live : startedToday
+    const state = { ...next, live, pick: next.phase === 'done' ? next.pick : current.pick }
+    if (state.final) {
+      const { score, puzzle } = state.final
+      const store = resultsStore()
+      const all = { ...store.state, ...read<Results>(RESULTS, {}) }
+      all[date] ??= { score: score.total, found: foundCount(state), rows: puzzle.rows.length, winner: score.winner > 0, live }
+      store.setState(() => all)
+      write(RESULTS, all)
+    }
+    publish(state)
+  })
 }
 
 export function summarise(all: Results, today: string, previous: (date: string) => string) {

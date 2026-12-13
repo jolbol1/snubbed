@@ -1,8 +1,14 @@
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { schedule, tieBreak } from './schedule.mjs'
 import * as cheerio from 'cheerio'
 import { page, qids, sparql, text } from './wiki.mjs'
 
-const OUT = new URL('../src/data/', import.meta.url).pathname
+const OUT = fileURLToPath(new URL('../src/data/', import.meta.url))
+const lockFile = new URL('./schedule.lock.json', import.meta.url)
+const locked = JSON.parse(fs.readFileSync(lockFile, 'utf8'))
+// The first fourteen games predate randomized ties. Their row numbers are already in local saves.
+const originalOrder = new Set(locked.slice(0, 14).map(([id]) => id))
 const FIRST_YEAR = 1980
 const LAST_YEAR = new Date().getFullYear()
 
@@ -169,7 +175,7 @@ async function loadOscars() {
       filmNoms.set(key, (filmNoms.get(key) ?? 0) + 1)
     }
     for (const title of new Set(r.Film.split('|').filter(Boolean))) {
-      const key = `${norm(title)}:${r.Ceremony}`
+      const key = `${norm(alias(title))}:${r.Ceremony}`
       titleNoms.set(key, (titleNoms.get(key) ?? 0) + 1)
     }
   }
@@ -411,7 +417,7 @@ for (const n of noms) {
 for (const n of noms) {
   n.name = [...spellings.get(n.type + slug(n.name))].sort((a, b) => b[1] - a[1])[0][0]
   const id = slug(n.name)
-  if (id && n.name.length < 70 && !(n.type === 'director' && / and /.test(n.name))) poolOf(n).set(id, n.name)
+  if (id && n.name.length <= 70 && !(n.type === 'director' && / and /.test(n.name))) poolOf(n).set(id, n.name)
   if (n.type === 'work') mediums.set(id, (mediums.get(id) ?? new Set()).add(n.medium))
 }
 // Every nomination a name has had, by show and category. Someone up twice in one year counts twice.
@@ -424,7 +430,14 @@ for (const n of noms) {
 }
 
 const initials = (s) => s.split(/\s+/).map((w) => w[0]).filter((c) => /[\p{L}\p{N}]/u.test(c)).join('. ') + '.'
-const letters = (s) => s.split(' ').map((w) => w.replace(/[\p{L}\p{N}]/gu, (c, i) => (i === 0 || (i === 1 && !/[\p{L}\p{N}]/u.test(w[0])) ? c : '_'))).join(' ')
+const letters = (s) => s.replace(/\S+/gu, (word) => {
+  let first = true
+  return word.replace(/[\p{L}\p{N}]/gu, (c) => {
+    if (!first) return '_'
+    first = false
+    return c
+  })
+})
 const same = (a, b) => norm(a) === norm(b)
 
 const coNominees = new Map()
@@ -441,15 +454,16 @@ const fixes = new Map(Object.entries(FIXES).map(([title, fix]) => [norm(title), 
 
 const puzzles = valid.map(([, list]) => {
   const { show, category, type, medium, nth, year } = list[0]
+  const id = slug(`${show} ${category} ${year}`)
+  const answers = new Set(list.map((x) => slug(x.name)))
   const past = history[`${show}|${category}`]
   return {
-    id: slug(`${show} ${category} ${year}`), show, category, type, medium, nth, year,
+    id, show, category, type, medium, nth, year,
     nominees: list
       .map((n) => {
         const f = { ...facts[n.qid], ...fixes.get(norm(n.work)), ...fixes.get(norm(`${n.work} ${n.year}`)) }
         n.role = f.role ?? n.role
         const known = (c) => (people.has(slug(c)) ? 0 : 1)
-        const answers = new Set(list.map((x) => slug(x.name)))
         const spoils = (who) => answers.has(slug(who)) || same(who, n.name) || (type === 'work' && namesake(who, n.name))
         // Shows change their cast, and titles get reused, so only someone nominated around the same time will do.
         const billed = fixes.get(norm(`${n.work} ${n.year}`))?.cast ?? (coNominees.get(medium + norm(n.work)) ?? []).filter((c) => Math.abs(c.year - year) <= 1).map((c) => c.name)
@@ -465,8 +479,9 @@ const puzzles = valid.map(([, list]) => {
           costar: type === 'song' ? '' : cast[0],
           role: type === 'actor' ? role : '',
           letters: type === 'actor' || type === 'director' ? initials(n.name) : letters(n.name),
-          work: type === 'work' || within(n.name, n.work) ? '' : n.work,
-        }).filter(([, v]) => v)
+          work: type === 'work' || within(n.name, n.work) || within(n.work, n.name) ||
+            (type === 'actor' && namesake(n.name, n.work)) ? '' : n.work,
+        }).filter(([, v]) => v && !answers.has(slug(v)))
         // Past 20 years, it's a remake of the same name.
         const before = past[slug(n.name)].filter((x) => x.year < year && (type !== 'work' || x.year > year - 20)).length
         const clues = n.country ? [`Submitted by ${n.country}`] : []
@@ -475,56 +490,27 @@ const puzzles = valid.map(([, list]) => {
         if (n.network) clues.push(`On ${n.network}`)
         const nthTime = (k) => k + (['th', 'st', 'nd', 'rd'][k % 100 >> 3 ^ 1 && k % 10] ?? 'th')
         if (type === 'actor' || type === 'director' || (type === 'work' && medium === 'tv')) clues.push(before ? `${nthTime(before + 1)} nod in category` : 'First nod in category')
-        return { id: slug(n.name), name: n.name, work: type === 'work' ? '' : n.work, winner: n.winner, weight: n.filmNoms ?? n.oscarNods ?? before, clues, hints }
+        const tie = originalOrder.has(id) ? slug(n.name) + year : tieBreak(id, slug(n.name))
+        return { id: slug(n.name), tie, name: n.name, work: type === 'work' ? '' : n.work, winner: n.winner, weight: n.filmNoms ?? n.oscarNods ?? before, clues, hints }
       })
-      .sort((a, b) => b.weight - a.weight || (slug(a.id + year) < slug(b.id + year) ? -1 : 1))
-      .map(({ weight, ...n }) => n),
+      .sort((a, b) => b.weight - a.weight || (a.tie < b.tie ? -1 : 1))
+      .map(({ weight, tie, ...n }) => n),
   }
 })
 
 // Play order. Rebuilding keeps the order already published and appends new puzzles.
 const file = OUT + 'schedule.json'
-const byId = new Map(puzzles.map((p) => [p.id, p]))
-const order = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []
-const gone = order.filter((id) => !byId.has(id))
-if (gone.length) {
-  // Dropping these would move every later day, including ones already played, so nothing is written.
-  throw new Error(`These scheduled puzzles are missing from this build:\n${gone.join('\n')}\nA source page has probably changed. Nothing was saved.`)
+const previous = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []
+const release = schedule(puzzles, locked, previous)
+for (const p of puzzles) {
+  if (p.nominees.some((n) => !n.hints.length || !n.clues.length || !poolOf(p).has(n.id))) throw new Error(`Unplayable ballot: ${p.id}`)
 }
-
 const dump = (m) => [...m].map(([id, name]) => ({ id, name })).sort((a, b) => (a.name < b.name ? -1 : 1))
 fs.writeFileSync(OUT + 'puzzles.json', JSON.stringify(puzzles))
 fs.writeFileSync(OUT + 'pools.json', JSON.stringify({ people: dump(people), works: dump(works).map((w) => ({ ...w, on: [...mediums.get(w.id)].sort() })), songs: dump(songs) }))
 
-const left = new Map(puzzles.map((p) => [p.id, p]))
-for (const id of order) left.delete(id)
-let seed = 20261201
-const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-const headline = (p) => p.type === 'actor' || p.type === 'director' || /Picture|Drama Film/.test(p.category)
-const era = (p) => (p.year >= 2006 ? 0 : p.year >= 1994 ? 1 : 2)
-const WEEK = [
-  (p) => era(p) === 2,
-  (p) => p.show === 'oscars' && headline(p) && era(p) === 0,
-  (p) => p.show === 'emmys' && era(p) === 0,
-  (p) => p.show === 'globes' && era(p) === 0,
-  (p) => p.show === 'oscars' && !headline(p) && era(p) < 2,
-  (p) => p.show === 'globes' && p.type === 'work' && era(p) < 2,
-  (p) => (p.show === 'emmys' && era(p) === 1) || (p.show === 'oscars' && p.category === 'Best Picture'),
-]
-const filmOf = (n) => norm(n.work || n.name)
-const shared = (a, b) => a.nominees.filter((n) => b.nominees.some((x) => x.id === n.id || filmOf(x) === filmOf(n))).length
-while (left.size) {
-  const recent = order.slice(-9).map((id) => byId.get(id).category)
-  const answered = order.slice(-21).map((id) => byId.get(id))
-  const rule = WEEK[(2 + order.length) % 7]
-  const fresh = [...left.values()].filter((p) => !recent.includes(p.category) && answered.every((a) => shared(a, p) < 2))
-  const open = fresh.filter(rule)
-  const pick = open.length ? open : fresh.length ? fresh : [...left.values()]
-  const p = pick[Math.floor(rnd() * pick.length)]
-  order.push(p.id)
-  left.delete(p.id)
-}
-fs.writeFileSync(file, JSON.stringify(order))
+if (release.length !== locked.length) fs.writeFileSync(lockFile, '[\n' + release.map((row) => '  ' + JSON.stringify(row)).join(',\n') + '\n]\n')
+fs.writeFileSync(file, JSON.stringify(release.map(([id]) => id)))
 
 const tally = {}
 for (const p of puzzles) tally[`${p.show} ${p.category}`] = (tally[`${p.show} ${p.category}`] ?? 0) + 1
@@ -533,4 +519,3 @@ for (const [why, list] of Object.entries(rejected)) console.log(why, list.length
 const all = puzzles.flatMap((p) => p.nominees.map((n) => n))
 console.log('puzzles', puzzles.length, 'people', people.size, 'works', works.size, 'songs', songs.size)
 console.log('nominees', all.length, 'with <2 hints', all.filter((n) => n.hints.length < 2).length, 'no clue', all.filter((n) => !n.clues.length).length)
-console.log(JSON.stringify(puzzles.find((p) => p.id === 'oscars-best-actor-2015'), null, 1))

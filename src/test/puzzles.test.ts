@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { expect, test } from 'vitest'
-import { archive, checkGuess, publicPuzzle, puzzleFor, searchPool, totalPuzzles } from '../server/puzzles.server'
-import pools from '../data/pools.json'
-import puzzles from '../data/puzzles.json'
-import schedule from '../data/schedule.json'
+import { expect, test, vi } from 'vitest'
+import { archive, catalog, checkGuess, publicPuzzle, puzzleFor, searchPool, totalPuzzles } from '../server/puzzles.server'
+import { isDate } from '../game/rules'
+import { fold } from '../game/search'
+
+const { puzzles, pools, schedule } = catalog()
 
 test('every puzzle is playable', () => {
   const ids = {
@@ -30,8 +31,9 @@ test('the schedule plays every puzzle once, with no category twice in a week', (
   expect(new Set(schedule).size).toBe(puzzles.length)
   expect(totalPuzzles).toBe(puzzles.length)
   const category = new Map(puzzles.map((p) => [p.id, p.show + p.category]))
-  for (let i = 1; i < 365; i++) {
-    expect(schedule.slice(Math.max(0, i - 6), i).map((id) => category.get(id))).not.toContain(category.get(schedule[i]))
+  for (let i = 0; i < schedule.length; i++) {
+    expect(category.has(schedule[i])).toBe(true)
+    for (let k = 1; k <= 6; k++) expect(category.get(schedule.at(i - k)!)).not.toBe(category.get(schedule[i]))
   }
 })
 
@@ -51,7 +53,11 @@ test('future and malformed dates are refused', () => {
   expect(() => publicPuzzle('2199-01-01')).toThrow()
   expect(() => publicPuzzle('2026-11-30')).toThrow()
   expect(() => publicPuzzle('tomorrow')).toThrow()
-  expect(archive('2199-01-01').length).toBeLessThan(400)
+  expect(isDate('2028-02-29')).toBe(true)
+  for (const date of ['2027-02-29', '2027-02-31', '2026-11-31', '2028-02-30', '2027-13-01']) {
+    expect(isDate(date)).toBe(false)
+    expect(() => archive(date)).toThrow()
+  }
 })
 
 test('search finds names without accents', () => {
@@ -68,5 +74,32 @@ test('no answer is in the search twice under two spellings', () => {
     const answers = new Set(ids.values())
     if (p.type === 'song') continue
     expect(pool.filter((x) => answers.has(bare(x.name)) && !ids.has(x.id)).map((x) => x.name), p.id).toEqual([])
+  }
+})
+
+test('the archive is bounded at 400, ordered and pageable', () => {
+  vi.useFakeTimers()
+  try {
+    vi.setSystemTime(new Date('2028-01-05T00:00Z'))
+    const page = archive('2199-01-01')
+    expect(page.map((p) => p.number)).toEqual(Array.from({ length: 400 }, (_, i) => 401 - i))
+    expect(archive('2026-12-01').map((p) => p.number)).toEqual([1])
+    expect(archive('2028-01-04')).toHaveLength(400)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a paid hint never spells another answer, and every masked word has an initial', () => {
+  for (const p of puzzles) {
+    const names = new Set(p.nominees.map((n) => fold(n.name)))
+    for (const n of p.nominees) {
+      for (const [key, value] of n.hints) {
+        expect(names.has(fold(value)), p.id).toBe(false)
+        if (key === 'letters') {
+          for (const word of value.split(/\s+/)) if (word.includes('_')) expect(word).toMatch(/[\p{L}\p{N}]/u)
+        }
+      }
+    }
   }
 })

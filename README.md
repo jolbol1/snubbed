@@ -8,7 +8,7 @@ A daily awards game. You get a category from the Oscars, Golden Globes or Emmys,
 
 ## Run it
 
-You need Node 22 or newer.
+Use Node 22.13+ with built-in SQLite or a newer LTS release.
 
 ```bash
 npm install
@@ -20,7 +20,7 @@ Then open http://localhost:3000.
 
 ## The data
 
-The nominees aren't in this repo. `npm run data` builds them into `src/data`, from:
+The nominees are generated locally in `src/data`. The builder combines three sources.
 
 - [DLu/oscar_data](https://github.com/DLu/oscar_data) for the Oscars
 - [Wikipedia](https://en.wikipedia.org) for the Golden Globes and Emmys
@@ -28,9 +28,15 @@ The nominees aren't in this repo. `npm run data` builds them into `src/data`, fr
 
 The first run takes about 20 minutes, because Wikipedia and Wikidata limit how fast you can ask. Responses are saved in `scripts/.cache`, so later runs are quick, and a run that stops picks up where it left off. To pick up a new ceremony, delete that folder and run it again.
 
-If you host the game, keep `src/data/schedule.json`. It holds the order puzzles are played in, and without it the order can change. If a puzzle in it can't be built any more, `npm run data` stops and saves nothing.
+The tracked `scripts/schedule.lock.json` records the release order and a fingerprint of the ordered nominee IDs for each puzzle. Keep this file in version control. Fresh installs recreate the schedule from it. Existing installs also check the local `src/data/schedule.json` before writing. A missing ballot, a changed row order or a conflicting local schedule halts the build. Keep both files when investigating a mismatch. Review and commit any new lock entries when adding ceremonies.
 
-Answers stay on the server. `src/server/puzzles.server.ts` is the only file that reads `src/data`.
+Only `src/server/puzzles.server.ts` imports generated data. Before the envelope opens, the browser receives public clues, purchased hints and the results of guesses.
+
+## Saved games
+
+A random token per game ties the browser to an anonymous server attempt. Guesses, hints and the final pick are recorded in SQLite. The default database is `.snubbed.local/attempts.sqlite`. For a hosted instance, set `SNUBBED_DB` to an absolute path on persistent local storage outside the web root. Back it up and keep every process serving the app on the same database. Independent machines with separate disks cannot coordinate attempts.
+
+The browser keeps the attempt token, progress and statistics in local storage. Existing unfinished games replay their previous guesses and hints through the server on the next move. Clearing site data loses access to these anonymous attempts.
 
 ## Commands
 
@@ -39,6 +45,7 @@ Answers stay on the server. `src/server/puzzles.server.ts` is the only file that
 | `npm run dev` | Start the game locally |
 | `npm run data` | Build the nominee data |
 | `npm test` | Run the tests (needs the data) |
+| `npm run test:browser` | Run isolated Chromium checks after `npx playwright install chromium` |
 | `npm run build` | Build for production (needs the data) |
 
 Built with [TanStack Start](https://tanstack.com/start) and [ui-sdk](https://ui-sdk.dev).

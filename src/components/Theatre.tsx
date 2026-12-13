@@ -10,9 +10,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@ui-sdk/react/dialog'
-import { MAX_MISSES, MISS_BONUS, NOMINEE_POT, WINNER_BONUS, addDays, localDate } from '../game/rules'
+import { MAX_MISSES, MISS_BONUS, NOMINEE_POT, WINNER_BONUS, addDays } from '../game/rules'
 import { resultsStore, summarise } from '../game/session'
-import { goToToday } from '../game/today'
+import { goToToday, useCalendarDay } from '../game/today'
 import { Credits } from './Show'
 import { Icon, Mark } from './art'
 
@@ -80,7 +80,8 @@ function Stats() {
 
 function StatsBody() {
   const all = useStore(resultsStore(), (s) => s)
-  const s = summarise(all, localDate(), (d) => addDays(d, -1))
+  const today = useCalendarDay()
+  const s = summarise(all, today, (d) => addDays(d, -1))
   return (
     <>
       {!s.played && <p>Finish your first game to start tracking your scores.</p>}

@@ -2,8 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { NomineeRow } from '../components/NomineeRow'
-import { newSession, type PublicPuzzle } from '../game/rules'
-import { applyGuess } from '../game/session'
+import { applyGuess, newSession, type PublicPuzzle } from '../game/rules'
 
 const puzzle: PublicPuzzle = {
   date: 'd', number: 1, show: 'oscars', category: 'Best Actor', type: 'actor', medium: 'film', nth: 87, year: 2015,

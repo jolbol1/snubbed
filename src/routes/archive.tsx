@@ -1,13 +1,14 @@
+import { Button } from '@ui-sdk/react/button'
 import { Suspense } from 'react'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { ClientOnly, Link, createFileRoute } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { Trophy } from '../components/Show'
 import { Waiting } from '../components/Theatre'
 import { Icon } from '../components/art'
-import { LAUNCH, SHOWS, addDays, dayName, localDate } from '../game/rules'
+import { LAUNCH, SHOWS, addDays, dayName } from '../game/rules'
 import { resultsStore } from '../game/session'
-import { goToToday } from '../game/today'
+import { goToToday, useCalendarDay } from '../game/today'
 import { archiveOptions } from '../queries'
 
 export const Route = createFileRoute('/archive')({
@@ -21,8 +22,8 @@ export const Route = createFileRoute('/archive')({
 })
 
 function Archive() {
-  const today = localDate()
-  const { data } = useSuspenseQuery(archiveOptions(today))
+  const today = useCalendarDay()
+  const { data, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } = useSuspenseInfiniteQuery(archiveOptions(today))
   const results = useStore(resultsStore(), (s) => s)
   return (
     <main className="archive">
@@ -31,7 +32,7 @@ function Archive() {
         <Link to="/" onClick={goToToday}>Today’s game <Icon name="arrow" /></Link>
       </header>
       <ol>
-        {data.map((night) => {
+        {data.pages.flat().map((night) => {
           const date = addDays(LAUNCH, night.number - 1)
           const result = results[date]
           return (
@@ -52,6 +53,11 @@ function Archive() {
           )
         })}
       </ol>
+      {hasNextPage && (
+        <Button className="btn" disabled={isFetchingNextPage} onClick={() => fetchNextPage()}>
+          {isFetchingNextPage ? 'Loading…' : isFetchNextPageError ? 'Try loading earlier games again' : 'Load earlier games'}
+        </Button>
+      )}
     </main>
   )
 }

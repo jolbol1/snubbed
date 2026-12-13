@@ -37,7 +37,11 @@ export const SHOWS: Record<Show, { name: string; plural: string }> = {
 const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / 864e5)
 
 export const puzzleNumber = (date: string) => dayNumber(date) - dayNumber(LAUNCH) + 1
-export const isDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date))
+export function isDate(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+  const time = Date.parse(date)
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date
+}
 export const addDays = (date: string, days: number) =>
   new Date((dayNumber(date) + days) * 864e5).toISOString().slice(0, 10)
 
@@ -114,7 +118,9 @@ export interface Session {
   hints: Record<string, string>
   pick: number | null
   answers: Answer[] | null
-  /** Begun on its own day, so it counts towards the streak. */
+  version?: number
+  final?: { puzzle: PublicPuzzle; score: Score }
+  recordedTotal?: number
   live: boolean
 }
 
@@ -126,7 +132,7 @@ export const newSession = (date: string): Session => ({
   hints: {},
   pick: null,
   answers: null,
-  live: date === localDate(),
+  live: false,
 })
 
 export const missesOf = (s: Session) => s.guesses.filter((g) => g.row === null).length
@@ -143,12 +149,21 @@ export function rowPoints(s: Session, p: PublicPuzzle, row: number) {
 export const pickedWinner = (s: Session) =>
   s.pick !== null && s.answers !== null && Boolean(s.answers[s.pick]?.winner)
 
-export function scoreParts(s: Session, p: PublicPuzzle) {
+interface Score {
+  nominees: number
+  winner: number
+  misses: number
+  swept: boolean
+  total: number
+}
+
+export function scoreParts(s: Session, p: PublicPuzzle): Score {
+  if (s.phase === 'done' && s.final) return s.final.score
   const nominees = p.rows.reduce((sum, _, row) => sum + (s.found[row] ? rowPoints(s, p, row) : 0), 0)
   const swept = foundCount(s) === p.rows.length
   const misses = swept ? missesLeft(s) * MISS_BONUS : 0
   const winner = pickedWinner(s) ? WINNER_BONUS : 0
-  return { nominees, misses, winner, swept, total: nominees + misses + winner }
+  return { nominees, misses, winner, swept, total: s.recordedTotal ?? nominees + misses + winner }
 }
 
 function ordinal(n: number) {
@@ -178,3 +193,49 @@ export function shareText(s: Session, p: PublicPuzzle, url: string) {
     url,
   ].join('\n')
 }
+
+export type Turn =
+  | { kind: 'guess'; id: string }
+  | { kind: 'hint'; row: number; key: HintKey }
+  | { kind: 'leave' }
+  | { kind: 'open'; pick: number | null }
+
+export const hasStarted = (s: Session) => s.guesses.length > 0 || Object.keys(s.hints).length > 0
+
+export function spokenHint(key: HintKey, value: string) {
+  if (key !== 'letters' || !value.includes('_')) return value
+  return value.split(/\s+/).map((word) => {
+    const chars: string[] = word.match(/[\p{L}\p{N}_]/gu) ?? []
+    return chars.includes('_') ? `${chars[0]}, ${chars.length} letters` : word
+  }).join(', ')
+}
+
+export function applyGuess(
+  state: Session,
+  outcome: { hit: boolean; id: string; name: string; row?: number; work?: string },
+  rows: number,
+): Session {
+  if (state.phase !== 'playing' || state.guesses.some((g) => g.id === outcome.id)) return state
+  const guess: Guess = {
+    id: outcome.id,
+    name: outcome.name,
+    row: outcome.hit ? outcome.row! : null,
+  }
+  const next: Session = { ...state, guesses: [...state.guesses, guess] }
+  if (outcome.hit) next.found = { ...state.found, [outcome.row!]: { id: outcome.id, name: outcome.name, work: outcome.work ?? '' } }
+  if (foundCount(next) === rows || missesLeft(next) === 0) next.phase = 'picking'
+  return next
+}
+
+// A hint that arrives after its nominee has been found is too late to charge for.
+export function applyHint(state: Session, row: number, key: string, value: string): Session {
+  const id = `${row}:${key}`
+  if (state.phase !== 'playing' || state.found[row] || state.hints[id] !== undefined) return state
+  return { ...state, hints: { ...state.hints, [id]: value } }
+}
+
+export const togglePick = (state: Session, row: number): Session =>
+  state.phase === 'done' || !state.found[row] ? state : { ...state, pick: state.pick === row ? null : row }
+
+export const leaveEarly = (state: Session): Session =>
+  state.phase === 'playing' ? { ...state, phase: 'picking' } : state

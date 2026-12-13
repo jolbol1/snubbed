@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { expect, test } from 'vitest'
 import { fold, matchScore } from '../game/search'
-import { searchPool } from '../server/puzzles.server'
-import puzzles from '../data/puzzles.json'
+import { searchPool, catalog } from '../server/puzzles.server'
+const { puzzles } = catalog()
 
 const matches = (name: string, query: string) => matchScore(fold(name), fold(query)) > 0
 
