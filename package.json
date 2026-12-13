@@ -9,8 +9,7 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "generate-routes": "vite build",
-    "build": "vite build",
-    "postbuild": "SNUBBED_DB=:memory: NODE_ENV=production node deploy/preflight.mjs",
+    "build": "vite build && SNUBBED_DB=:memory: NODE_ENV=production node deploy/preflight.mjs",
     "start": "node deploy/server.mjs",
     "preview": "vite preview",
     "test": "vitest run",

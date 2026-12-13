@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { cardVersion } from './scripts/card-version.ts'
 import { devtools } from '@tanstack/devtools-vite'
 
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
@@ -7,6 +8,7 @@ import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 const config = defineConfig({
+  define: { 'import.meta.env.SNUBBED_CARD_VERSION': JSON.stringify(cardVersion) },
   optimizeDeps: { exclude: ['@napi-rs/canvas'] },
   ssr: { external: ['@napi-rs/canvas'] },
   environments: {

@@ -9,7 +9,7 @@ let browser
 try {
   await server.listen()
   console.log('Testing in Chromium at', server.resolvedUrls.local[0])
-  const card = await fetch(new URL('/og/2026-12-11.jpg?v=2', server.resolvedUrls.local[0]))
+  const card = await fetch(new URL('/og/2026-12-11.jpg', server.resolvedUrls.local[0]))
   assert.equal(card.headers.get('content-type'), 'image/jpeg')
   await card.arrayBuffer()
   browser = await chromium.launch()
@@ -161,7 +161,7 @@ try {
   await page.locator('a[href="/play/2026-12-11"]').click()
   await page.locator('.verdict').waitFor()
   assert.equal(await page.locator('head link[rel=canonical]').getAttribute('href'), 'https://snubbed.onbetterstack.com/play/2026-12-11')
-  assert.equal(await page.locator('head meta[property="og:image"]').getAttribute('content'), 'https://snubbed.onbetterstack.com/og/2026-12-11.jpg?v=2')
+  assert.match(await page.locator('head meta[property="og:image"]').getAttribute('content'), /^https:\/\/snubbed\.onbetterstack\.com\/og\/2026-12-11\.jpg\?v=[0-9a-f]{12}$/)
   await page.goto('/play/bad-date')
   await page.getByRole('heading', { name: 'Wrong theatre' }).waitFor()
   await page.locator('.masthead').waitFor()

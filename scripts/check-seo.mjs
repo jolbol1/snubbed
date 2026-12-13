@@ -51,6 +51,7 @@ for (const path of ['/', '/archive', '/play/2026-12-11', '/play/' + today]) {
   if (path === '/archive') assert.ok($('a[href^="/play/"]').length)
   const image = $('meta[property="og:image"]').attr('content')
   assert.ok(image.startsWith(base + '/og/'))
+  assert.match(image, /\.jpg\?v=[0-9a-f]{12}$/)
   assert.equal($('meta[name="twitter:image"]').attr('content'), image)
   const response = await get(image.slice(base.length))
   assert.equal(response.headers.get('content-type'), 'image/jpeg')

@@ -22,7 +22,8 @@ function request(path) {
   })
 }
 
-for (const path of ['/healthz', '/', game, '/og/2026-12-01.jpg?v=2']) {
+const checks = ['/healthz', '/', game]
+for (const path of checks) {
   const response = await request(path)
   assert.equal(response.status, 200, path)
   if (path.startsWith('/og/')) {
@@ -35,6 +36,11 @@ for (const path of ['/healthz', '/', game, '/og/2026-12-01.jpg?v=2']) {
     const html = await response.text()
     assert.match(html, /<h1[ >]/)
     assert.ok(html.includes('<link rel="canonical" href="https://' + host + path + '"'))
-    if (path === game) assert.ok(html.includes('/og/2026-12-01.jpg?v=2'))
+    if (path === game) {
+      const image = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1]
+      assert.ok(image?.startsWith('https://' + host + '/og/2026-12-01.jpg?v='))
+      assert.match(image, /\?v=[0-9a-f]{12}$/)
+      checks.push(image.slice(('https://' + host).length))
+    }
   }
 }
