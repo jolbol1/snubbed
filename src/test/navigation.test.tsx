@@ -8,12 +8,14 @@ import { Theatre } from '../components/Theatre'
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   useHydrated: () => true,
+  useMatch: () => true,
 }))
 
 const agent = createAgent()
 
 test('the navigation links to today and the archive, and both dialogs restore focus', async () => {
   render(<Theatre><p>Game</p></Theatre>)
+  expect(screen.getByRole('heading', { level: 1, name: 'Snubbed' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Snubbed' }).getAttribute('href')).toBe('/')
   expect(screen.getByRole('link', { name: 'Archive' }).getAttribute('href')).toBe('/archive')
   const credit = within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Powered by Cloud on Better Stack' })

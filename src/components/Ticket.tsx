@@ -1,4 +1,5 @@
 import { SHOWS, ceremony, type PublicPuzzle } from '../game/rules'
+import { useHomePage } from '../game/today'
 import { Star } from './art'
 import { Trophy } from './Show'
 
@@ -7,15 +8,16 @@ const ticketDate = new Intl.DateTimeFormat('en-GB', {
 })
 
 export function Ticket({ puzzle }: { puzzle: PublicPuzzle }) {
+  const Heading = useHomePage() ? 'h2' : 'h1'
   const [category, qualifier] = puzzle.category.split(', ')
   return (
     <header className="ticket" data-show={puzzle.show}>
       <div className="billing">
         <div className="billing-copy">
           <p className="award"><Star /> {puzzle.year} {SHOWS[puzzle.show].name} <Star /></p>
-          <h1 data-long={puzzle.category.length > 27 || undefined}>
+          <Heading className="category" data-long={puzzle.category.length > 27 || undefined}>
             {category}{qualifier && <>, <em>{qualifier}</em></>}
-          </h1>
+          </Heading>
           <p className="ceremony">{ceremony(puzzle)}</p>
         </div>
         <div className="print" aria-hidden="true">

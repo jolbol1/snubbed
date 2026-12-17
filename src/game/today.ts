@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react'
+import { useMatch } from '@tanstack/react-router'
 import { Store, useStore } from '@tanstack/react-store'
 import { hasStarted, localDate } from './rules'
 import { sessionFor } from './session'
 
 const active = new Store(localDate())
 export const goToToday = () => active.setState(() => localDate())
+
+export function useHomePage() {
+  return useMatch({ from: '/', shouldThrow: false, select: match => match.status === 'success' })
+}
 
 export function useCalendarDay() {
   const [day, setDay] = useState(localDate)

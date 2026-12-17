@@ -18,7 +18,7 @@ export const Route = createFileRoute('/')({
 function Tonight() {
   const introduction = (
     <main className="game-intro">
-      <h1>Daily film and TV awards trivia</h1>
+      <h2>Daily film and TV awards trivia</h2>
       <p>Can you name every nominee and pick the winner? Play a new Oscars, Golden Globes or Emmys category each day.</p>
       <p>You have ten misses. Use hints if you get stuck, then open the envelope to see your score.</p>
       <Link to="/archive">Explore past games</Link>

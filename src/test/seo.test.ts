@@ -6,6 +6,15 @@ import { origin, pageHead } from '../seo'
 import { cardResponse, fitHeadline } from '../server/card.server'
 import { catalog, publicPuzzle, puzzleFor } from '../server/puzzles.server'
 
+test('one website identity names Snubbed and gives Google a branded alternative', () => {
+  const { meta } = pageHead('home')
+  const graph = meta.find(entry => 'script:ld+json' in entry)?.['script:ld+json']?.['@graph']
+  expect(graph?.filter(item => item['@type'] === 'WebSite')).toEqual([
+    expect.objectContaining({ name: 'Snubbed', alternateName: 'Snubbed Game', url: origin + '/' }),
+  ])
+  expect(meta).toContainEqual({ property: 'og:site_name', content: 'Snubbed' })
+})
+
 test('every title in the schedule fits its ticket without truncation', () => {
   const ctx = createCanvas(1200, 630).getContext('2d')
   const categories = new Set(catalog().puzzles.map(p => p.category))

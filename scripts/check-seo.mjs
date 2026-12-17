@@ -38,6 +38,7 @@ for (const path of ['/', '/archive', '/play/2026-12-11', '/play/' + today]) {
   const url = base + path
   assert.ok(urls.includes(url))
   assert.equal($('h1').length, 1)
+  if (path === '/') assert.equal($('h1').text().trim(), 'Snubbed')
   assert.equal($('title').length, 1)
   assert.equal($('link[rel=canonical]').length, 1)
   assert.equal($('link[rel=canonical]').attr('href'), url)
@@ -47,7 +48,14 @@ for (const path of ['/', '/archive', '/play/2026-12-11', '/play/' + today]) {
   assert.equal($('meta[name="twitter:card"]').attr('content'), 'summary_large_image')
   assert.ok($('meta[name=description]').attr('content').length > 50)
   assert.ok($('footer a[href="https://betterstack.com/cloud"] img[alt="Better Stack"]').length)
-  assert.ok(JSON.parse($('script[type="application/ld+json"]').text())['@graph'].some(page => page.url === url))
+  const graph = JSON.parse($('script[type="application/ld+json"]').text())['@graph']
+  const sites = graph.filter(node => node['@type'] === 'WebSite')
+  assert.equal(sites.length, 1)
+  assert.equal(sites[0].name, 'Snubbed')
+  assert.equal(sites[0].alternateName, 'Snubbed Game')
+  assert.equal(sites[0].url, base + '/')
+  assert.equal($('meta[property="og:site_name"]').attr('content'), sites[0].name)
+  assert.ok(graph.some(page => page.url === url && page.isPartOf?.['@id'] === sites[0]['@id']))
   if (path === '/archive') assert.ok($('a[href^="/play/"]').length)
   const image = $('meta[property="og:image"]').attr('content')
   assert.ok(image.startsWith(base + '/og/'))

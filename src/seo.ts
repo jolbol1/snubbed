@@ -12,7 +12,14 @@ export function challenge(p: PublicPuzzle) {
   return `Can you name all ${p.rows.length} nominees and pick the winner?`
 }
 
-const site = { '@type': 'WebSite', '@id': origin + '/#site', name: 'Snubbed', url: origin + '/', inLanguage: 'en' }
+const site = {
+  '@type': 'WebSite',
+  '@id': origin + '/#site',
+  name: 'Snubbed',
+  alternateName: 'Snubbed Game',
+  url: origin + '/',
+  inLanguage: 'en',
+}
 
 export function pageHead(page: 'home' | 'archive' | PublicPuzzle) {
   const puzzle = typeof page === 'object' ? page : undefined
@@ -43,7 +50,7 @@ export function pageHead(page: 'home' | 'archive' | PublicPuzzle) {
       { title },
       { name: 'description', content: description },
       { name: 'robots', content: 'index, follow, max-image-preview:large' },
-      { property: 'og:site_name', content: 'Snubbed' },
+      { property: 'og:site_name', content: site.name },
       { property: 'og:type', content: 'website' },
       { property: 'og:title', content: title },
       { property: 'og:description', content: description },

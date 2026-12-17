@@ -12,18 +12,18 @@ import {
 } from '@ui-sdk/react/dialog'
 import { MAX_MISSES, MISS_BONUS, NOMINEE_POT, WINNER_BONUS, addDays } from '../game/rules'
 import { resultsStore, summarise } from '../game/session'
-import { goToToday, useCalendarDay } from '../game/today'
+import { goToToday, useCalendarDay, useHomePage } from '../game/today'
 import { Credits } from './Show'
 import { Icon, Mark } from './art'
 import betterStack from '../assets/better-stack.svg'
 
 export function Theatre({ children }: { children: ReactNode }) {
+  const home = useHomePage()
+  const brand = <Link to="/" className="brand" onClick={goToToday}><Mark />Snubbed</Link>
   return (
     <div className="shell">
       <header className="masthead">
-        <Link to="/" className="brand" onClick={goToToday}>
-          <Mark />Snubbed
-        </Link>
+        {home ? <h1>{brand}</h1> : brand}
         <nav aria-label="Game">
           <Link to="/archive"><Icon name="archive" />Archive</Link>
           <Stats />

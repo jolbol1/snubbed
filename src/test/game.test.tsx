@@ -15,7 +15,10 @@ const puzzle: Omit<PublicPuzzle, 'date'> = {
   rows: names.map(() => ({ clues: ['First nod in this category'], hints: ['costar', 'letters'] })),
 }
 
-vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: ReactNode }) => <a href="/archive">{children}</a> }))
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/archive">{children}</a>,
+  useMatch: () => true,
+}))
 const sessions = new Map<string, Session>()
 vi.mock('../server/api', () => ({
   getPuzzle: ({ data }: { data: { date: string } }) => Promise.resolve({ ...puzzle, date: data.date }),
@@ -87,6 +90,7 @@ test('an empty guess prompts for a name without spending a star', async () => {
 })
 
 test('the ticket, progress and score follow the current puzzle', async () => {
+  expect(screen.getByRole('heading', { level: 2, name: 'Best Actor' })).toBeTruthy()
   expect(screen.getByText('2015 Oscars')).toBeTruthy()
   expect(screen.getByText('#001')).toBeTruthy()
   const score = screen.getByRole('complementary', { name: 'Score and winner' })
